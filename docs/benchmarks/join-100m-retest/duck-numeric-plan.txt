@@ -1,0 +1,27 @@
+analyzed_plan
+╭─ Summary ──────────╮
+│ Total Time: 0.112s │
+│ Data Read:  1.5 MB │
+╰────────────────────╯
+╭─ Top N ──────────────────────────╮
+│ Top: 100                         │
+│ Order By: value DESC, id ASC     │
+│ 100 rows                  90.0ms │
+╰─────────────────┒┎───────────────╯
+╭─ Projection ────┚┖───────────────╮
+│ Projections: id, value           │
+│ 24,576,000 rows              0µs │
+╰─────────────────┒┎───────────────╯
+╭─ Cross Product ─┚┖───────────────╮
+│ 24,576,000 rows              0µs │
+╰─────────────────┬────────────────╯
+                  ├────────────────────────────╮
+╭─ Table Scan ────┴────────────────╮  ╭─ Table Scan ────╮
+│ Table: seed.main.seed            │  │ Function: RANGE │
+│ Type: Sequential Scan            │  │ 100 rows    0µs │
+│ Projections: id, value           │  ╰─────────────────╯
+│ Filters:                         │
+│ optional: Dynamic Filter (value) │
+│ Row Groups Scanned: 2 / 9        │
+│ 245,760 rows              10.0ms │
+╰──────────────────────────────────╯

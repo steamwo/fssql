@@ -1,0 +1,80 @@
+{
+  "cases": [
+    "inner",
+    "left",
+    "numeric",
+    "varchar"
+  ],
+  "warmups": 2,
+  "samples": 7,
+  "seed_rows": 1000000,
+  "repeats": 100,
+  "memory_budget_bytes": 268435456,
+  "go": "go1.23.2",
+  "duckdb": "2.0.0",
+  "before_commit": "00f4f56295a5d89619ed64eea4030cae3daa8c8b",
+  "after_commit": "0c6f45dfb2d9c102ef6fb3b0854fbf9719df4a70",
+  "candidate_production_diff": "none; only benchmark source added to each checkout",
+  "cpu_max": "200000 100000",
+  "memory_max": "8589934592",
+  "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+  "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+  "harness_sha256": "09544d99b1c83c92c30075a6a9b761a8712e1b31a10899d66cacd39cbc366838",
+  "binaries": {
+    "before": "1f0eb3b3d879a303c83984654445f38178a53fa3002cf865c071270010ce738f",
+    "after": "a1d2f8d4bab8b34a64b7fa43d3b22ccc3d15777e55f0c533cf12c0aa0d563249"
+  },
+  "fixture": {
+    "source": "/workspace/fssql-data/wide-100m-v1/parquet/part-00000.parquet",
+    "source_manifest_sha256": "9abc62b669ab2ec7de1262752a7e964aedc90cb58ff72f4d676a8a8be50671fc",
+    "seed_rows": 1000000,
+    "repeat": 100,
+    "logical_rows": 100000000,
+    "column_count_duckdb": 64,
+    "record_bytes": 35,
+    "record_fields": [
+      [
+        "id",
+        "little-endian int64"
+      ],
+      [
+        "grp",
+        "little-endian int64"
+      ],
+      [
+        "value",
+        "little-endian float64"
+      ],
+      [
+        "payload",
+        "11 ASCII bytes"
+      ]
+    ],
+    "seed_sha256": "f0716e3854aaf05880e632b67df68ab283f6ec46ddeb1e9ab4b071d5fa2b55e7",
+    "id": "existing Parquet id, 0..999999",
+    "grp": "id % 1000",
+    "value": "((id * 48271) % 1000003) / 16.0",
+    "payload": "printf('p%010d', (id * 7919) % 1000000)",
+    "weight": "1.0 + grp * 0.5",
+    "provenance": "Reconstructed report-shaped fixture from existing Parquet IDs; original benchmark seed formulas/harness were not attached."
+  },
+  "measurement": "sequential, fresh process per warmup/sample, setup excluded, operator init/build/probe/emit/release included, RSS is process high-water including setup",
+  "additional_topn_control": {
+    "engine": "duck-full-topn",
+    "method": "MATERIALIZED 1M seed CTE blocks source dynamic-filter pruning; EXPLAIN ANALYZE verifies 100M rows into TOP_N",
+    "warmups": 2,
+    "measured_samples": 7,
+    "seed_materialization_in_timed_query": true
+  },
+  "go_toolchain_archive_sha256": "542d3c1705f1c6a1c5a80d5dc62e2e45171af291e755d591c5e6531ef63b454e",
+  "go_toolchain_archive_verified_against_official_release_metadata": true,
+  "build_flags": "-buildvcs=false -p 2",
+  "fixed_environment": {
+    "GOMAXPROCS": "1",
+    "GOGC": "100",
+    "GOMEMLIMIT": "off",
+    "TZ": "UTC",
+    "OMP_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1"
+  }
+}

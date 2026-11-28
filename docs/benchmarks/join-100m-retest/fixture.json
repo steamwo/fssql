@@ -1,0 +1,34 @@
+{
+  "source": "/workspace/fssql-data/wide-100m-v1/parquet/part-00000.parquet",
+  "source_manifest_sha256": "9abc62b669ab2ec7de1262752a7e964aedc90cb58ff72f4d676a8a8be50671fc",
+  "seed_rows": 1000000,
+  "repeat": 100,
+  "logical_rows": 100000000,
+  "column_count_duckdb": 64,
+  "record_bytes": 35,
+  "record_fields": [
+    [
+      "id",
+      "little-endian int64"
+    ],
+    [
+      "grp",
+      "little-endian int64"
+    ],
+    [
+      "value",
+      "little-endian float64"
+    ],
+    [
+      "payload",
+      "11 ASCII bytes"
+    ]
+  ],
+  "seed_sha256": "f0716e3854aaf05880e632b67df68ab283f6ec46ddeb1e9ab4b071d5fa2b55e7",
+  "id": "existing Parquet id, 0..999999",
+  "grp": "id % 1000",
+  "value": "((id * 48271) % 1000003) / 16.0",
+  "payload": "printf('p%010d', (id * 7919) % 1000000)",
+  "weight": "1.0 + grp * 0.5",
+  "provenance": "Reconstructed report-shaped fixture from existing Parquet IDs; original benchmark seed formulas/harness were not attached."
+}

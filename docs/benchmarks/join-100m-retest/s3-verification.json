@@ -1,0 +1,8 @@
+{
+  "status": "PASS",
+  "parquet_objects": 50,
+  "rows": 100000000,
+  "bytes": 431926054,
+  "verification": "local file sizes and S3 HEAD sizes/SHA-256 metadata match manifest; authenticated Range read verified by setup",
+  "manifest_sha256": "9abc62b669ab2ec7de1262752a7e964aedc90cb58ff72f4d676a8a8be50671fc"
+}

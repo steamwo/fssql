@@ -1,5 +1,7 @@
 # JOIN vector probe、输出复用与全局聚合融合
 
+已补测完整 100M 逻辑行及现有 Parquet/S3 物理输入，见 [100M 复测报告](join-100m-retest.md)。本页保留先前小批次微基准记录；这里的提速倍数不能替代整条 SQL 的收益。
+
 日期：2026-11-28。基线：`00f4f56295a5d89619ed64eea4030cae3daa8c8b`。
 
 本次修复内存 `HashJoin` 每批 probe 编码临时 tuple collection、重复创建输出 vectors 的问题，并将复用和聚合批量消费接入生产 `StableExternalHashJoin`。生产 equi JOIN 在基线中已经具备输出列 mask、批量 hash/compare 和部分唯一整数 direct-index 路径，不能把内存 JOIN 的全部提速归因到生产 SQL。
