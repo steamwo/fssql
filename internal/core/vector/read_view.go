@@ -13,7 +13,11 @@ type FixedWidthView struct {
 // FlatData exposes a direct immutable flat batch, allowing kernels to avoid
 // per-row representation resolution. Dictionaries and constants use Value.
 func (v FixedWidthView) FlatData() ([]byte, *ValidityMask, bool) {
-	if v.source == nil || v.source.Kind != Flat {
+	source := v.source
+	for source != nil && source.Kind == Dictionary && source.dictSel.indices == nil {
+		source = source.dictChild
+	}
+	if source == nil || source.Kind != Flat {
 		return nil, nil, false
 	}
 	return v.data, v.validity, true
