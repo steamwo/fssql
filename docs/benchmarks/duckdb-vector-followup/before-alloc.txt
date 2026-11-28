@@ -1,0 +1,37 @@
+File: profile
+Type: alloc_space
+Time: Nov 29, 2026 at 12:48am (CST)
+Showing nodes accounting for 4169.28MB, 98.44% of 4235.39MB total
+Dropped 150 nodes (cum <= 21.18MB)
+Showing top 30 nodes out of 37
+      flat  flat%   sum%        cum   cum%
+ 3443.76MB 81.31% 81.31%  3443.76MB 81.31%  github.com/steamwo/fssql/internal/core/memory.DefaultAllocator
+  381.46MB  9.01% 90.32%   381.46MB  9.01%  github.com/steamwo/fssql/internal/core/vector.NewSelectionVector (inline)
+  173.53MB  4.10% 94.41%  2589.13MB 61.13%  github.com/steamwo/fssql/internal/core/vector.NewFlat
+   62.51MB  1.48% 95.89%    62.51MB  1.48%  github.com/steamwo/fssql/internal/core/vector.NewValidityMask (inline)
+      50MB  1.18% 97.07%       50MB  1.18%  github.com/steamwo/fssql/internal/core/memory.(*Scope).Reserve
+   45.50MB  1.07% 98.14%  3539.27MB 83.56%  github.com/steamwo/fssql/internal/core/memory.(*BufferManager).Allocate
+    6.50MB  0.15% 98.30%    22.01MB  0.52%  github.com/steamwo/fssql/internal/core/vector.NewDictionary
+       5MB  0.12% 98.42%   248.03MB  5.86%  github.com/steamwo/fssql/internal/format/parquet.(*RuntimeSource).expandProjectedChunk
+       1MB 0.024% 98.44%  1992.78MB 47.05%  github.com/steamwo/fssql/internal/execution/sqltransform.(*Project).Transform
+         0     0% 98.44%   248.53MB  5.87%  github.com/steamwo/fssql/internal/core/vector.NewConstant
+         0     0% 98.44%   403.97MB  9.54%  github.com/steamwo/fssql/internal/execution/expression.(*Executor).Execute
+         0     0% 98.44%  1991.78MB 47.03%  github.com/steamwo/fssql/internal/execution/expression.(*Executor).ExecuteSQL
+         0     0% 98.44%  1984.78MB 46.86%  github.com/steamwo/fssql/internal/execution/expression.(*Executor).executeSQLBigIntBinary
+         0     0% 98.44%  1984.78MB 46.86%  github.com/steamwo/fssql/internal/execution/expression.(*Executor).executeSQLBinary
+         0     0% 98.44%   775.87MB 18.32%  github.com/steamwo/fssql/internal/execution/expression.(*Executor).executeSQLCast
+         0     0% 98.44%  4227.29MB 99.81%  github.com/steamwo/fssql/internal/execution/pipeline.(*Pipeline).Run.func1
+         0     0% 98.44%  4227.29MB 99.81%  github.com/steamwo/fssql/internal/execution/scheduler.(*Scheduler).runParallel.func1
+         0     0% 98.44%  4227.29MB 99.81%  github.com/steamwo/fssql/internal/execution/scheduler.execute
+         0     0% 98.44%  1992.78MB 47.05%  github.com/steamwo/fssql/internal/execution/sqltransform.(*Project).TransformOwned
+         0     0% 98.44%  1962.83MB 46.34%  github.com/steamwo/fssql/internal/format/parquet.(*ColumnCursor).ReadScalar
+         0     0% 98.44%   779.15MB 18.40%  github.com/steamwo/fssql/internal/format/parquet.(*ColumnCursor).loadDataV1
+         0     0% 98.44%  1173.54MB 27.71%  github.com/steamwo/fssql/internal/format/parquet.(*ColumnCursor).loadPage (inline)
+         0     0% 98.44%  1173.54MB 27.71%  github.com/steamwo/fssql/internal/format/parquet.(*ColumnCursor).loadPageSkipping
+         0     0% 98.44%   386.89MB  9.13%  github.com/steamwo/fssql/internal/format/parquet.(*ColumnCursor).readDecodedPageBody
+         0     0% 98.44%   386.89MB  9.13%  github.com/steamwo/fssql/internal/format/parquet.(*ColumnCursor).readPageBody
+         0     0% 98.44%   394.39MB  9.31%  github.com/steamwo/fssql/internal/format/parquet.(*ColumnCursor).readRange
+         0     0% 98.44%  1173.54MB 27.71%  github.com/steamwo/fssql/internal/format/parquet.(*ColumnCursor).readScalarBatch
+         0     0% 98.44%  1173.54MB 27.71%  github.com/steamwo/fssql/internal/format/parquet.(*ColumnCursor).readScalarInto
+         0     0% 98.44%  1964.33MB 46.38%  github.com/steamwo/fssql/internal/format/parquet.(*RowGroupScanner).Next
+         0     0% 98.44%  2234.51MB 52.76%  github.com/steamwo/fssql/internal/format/parquet.(*RuntimeSource).Next

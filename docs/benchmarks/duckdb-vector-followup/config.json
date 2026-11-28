@@ -1,0 +1,46 @@
+{
+  "recorded_at_utc": "2026-11-28T17:13:38.577233+00:00",
+  "pr81_engine_commit": "0c6f45dfb2d9c102ef6fb3b0854fbf9719df4a70",
+  "followup_engine_commit": "3c625741d2d5a13978aa54b54d20286303f833b2",
+  "duckdb_commit": "d54cbbe3df17e8e5ce68312f483b4155836112aa",
+  "duckdb_version": "2.0.0",
+  "go_version": "go1.23.2",
+  "warmups_per_config": 1,
+  "measured_samples_per_config": 3,
+  "fresh_process_per_sample": true,
+  "serialized": true,
+  "input_rows_per_query": 100000000,
+  "parquet_files": 50,
+  "parquet_bytes": 431926054,
+  "GOMAXPROCS": 1,
+  "GOGC": 100,
+  "GOMEMLIMIT": "off",
+  "query_memory_bytes": 268435456,
+  "duckdb_threads": 1,
+  "cpu_quota": "200000 100000",
+  "memory_limit_bytes": 8589934592,
+  "machine": "x86_64",
+  "kernel": "6.18.57",
+  "binaries_and_scripts": {
+    "/workspace/work/join-100m/after": {
+      "sha256": "a1d2f8d4bab8b34a64b7fa43d3b22ccc3d15777e55f0c533cf12c0aa0d563249",
+      "bytes": 16347821
+    },
+    "/workspace/work/join-profile/followup": {
+      "sha256": "34517cbe66e3cdcf680c2fdb6d1198bace6606ff00366d677c933115e4249443",
+      "bytes": 16352957
+    },
+    "/workspace/work/join-100m/duck_sample.py": {
+      "sha256": "2a859f11fa89c6cd683852fde348db258087ead51f5f2d5211f327c87fb40c21",
+      "bytes": 3902
+    },
+    "/workspace/work/join-profile/run-followup.py": {
+      "sha256": "59fa7ca9a9e6f499a55c425bbcefa673535711d970211f581d40ea40d18ac4df",
+      "bytes": 2365
+    }
+  },
+  "note": "Same physical Parquet input, local and existing localhost MinIO. Results validated by both harnesses. Local/S3 timing includes no controlled cold-cache claim. Other tests and compilers completed before timing.",
+  "harness_sha256": "09544d99b1c83c92c30075a6a9b761a8712e1b31a10899d66cacd39cbc366838",
+  "source_manifest_sha256": "9abc62b669ab2ec7de1262752a7e964aedc90cb58ff72f4d676a8a8be50671fc",
+  "cpu_model": "AMD EPYC 9V74 80-Core Processor"
+}
