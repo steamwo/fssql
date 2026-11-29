@@ -20,8 +20,8 @@ import (
 
 // Driver exposes local files only below one explicitly configured root.
 type Driver struct {
-	root           string // Resolved boundary used for all physical access checks.
-	configuredRoot string // Preserve the caller's path namespace for file URIs.
+	root       string   // Resolved boundary used for all physical access checks.
+	namespaces []string // Authorized spellings derived only from the configured root.
 }
 
 func NewDriver(root string) (*Driver, error) {
@@ -43,7 +43,7 @@ func NewDriver(root string) (*Driver, error) {
 	if !info.IsDir() {
 		return nil, fmt.Errorf("local: root is not a directory: %q", root)
 	}
-	return &Driver{root: filepath.Clean(resolved), configuredRoot: clean}, nil
+	return &Driver{root: filepath.Clean(resolved), namespaces: rootNamespaces(clean, filepath.Clean(resolved))}, nil
 }
 
 func (d *Driver) Scheme() string { return "file" }
@@ -227,7 +227,7 @@ func (d *Driver) openRead(ctx context.Context, u vfs.URI) (*os.File, string, err
 	if err != nil {
 		return nil, "", err
 	}
-	if !withinRoot(d.root, resolved) {
+	if !withinResolvedRoot(d.root, resolved) {
 		return nil, "", fmt.Errorf("local: symlink escapes configured root: %s", u.String())
 	}
 	if err := ctx.Err(); err != nil {
@@ -328,7 +328,7 @@ func (d *Driver) localPath(u vfs.URI, mustExist bool) (string, error) {
 	}
 	resolved, err := filepath.EvalSymlinks(p)
 	if err == nil {
-		if !withinRoot(d.root, resolved) {
+		if !withinResolvedRoot(d.root, resolved) {
 			return "", fmt.Errorf("local: symlink escapes configured root: %s", u.String())
 		}
 		return p, nil
@@ -347,7 +347,7 @@ func (d *Driver) localPath(u vfs.URI, mustExist bool) (string, error) {
 	if parentErr != nil {
 		return "", parentErr
 	}
-	if !withinRoot(d.root, parent) {
+	if !withinResolvedRoot(d.root, parent) {
 		return "", fmt.Errorf("local: parent escapes configured root: %s", u.String())
 	}
 	return p, nil

@@ -1,29 +1,67 @@
 package local
 
 import (
+	"context"
+	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/steamwo/fssql/internal/storage/vfs"
 )
 
-// Alias authorization is based on the resolved boundary, including aliases
-// in ancestors such as macOS /var -> /private/var. localPath checks the final
-// target or creation parent again before returning a filesystem path.
-func (d *Driver) withinRootNamespace(p string) bool {
-	if withinRoot(d.root, p) || d.configuredRoot != "" && withinRoot(d.configuredRoot, p) {
-		return true
+// Build the authorized namespace from trusted root/ancestor paths once. Never
+// discover new root aliases by resolving a caller-supplied out-of-root path.
+func rootNamespaces(configured, resolved string) []string {
+	var roots []string
+	add := func(p string) {
+		for _, r := range roots {
+			if p == r {
+				return
+			}
+		}
+		roots = append(roots, p)
 	}
-	normalized, err := normalizePathNames(p)
-	return err == nil && withinRoot(d.root, normalized)
+	add(configured)
+	add(resolved)
+	for ancestor := filepath.Dir(configured); ; ancestor = filepath.Dir(ancestor) {
+		physical, err := filepath.EvalSymlinks(ancestor)
+		if err == nil && withinResolvedRoot(physical, resolved) {
+			if rel, err := filepath.Rel(physical, resolved); err == nil {
+				add(filepath.Join(ancestor, rel))
+			}
+		}
+		if next := filepath.Dir(ancestor); next == ancestor {
+			break
+		}
+	}
+	originals := append([]string(nil), roots...)
+	for _, root := range originals {
+		if p, err := normalizePathNames(root); err == nil {
+			add(p)
+		}
+	}
+	return roots
 }
 
-// Walk the resolved tree, but emit URIs in the namespace used by the glob's
-// literal prefix. Otherwise a valid short-name or symlink-root glob lists zero
-// files because the matcher compares its prefix with unrelated canonical text.
-func (d *Driver) listingRoot(prefix string) string {
-	for _, root := range []string{d.configuredRoot, d.root} {
-		if root == "" {
-			continue
+func (d *Driver) withinRootNamespace(p string) bool {
+	for _, root := range d.namespaces {
+		if withinResolvedRoot(root, p) {
+			return true
 		}
+	}
+	// Windows short names are checked component-by-component, before a lookup
+	// can traverse any untrusted component or contact another UNC volume.
+	for _, root := range d.namespaces {
+		if display, ok := alternateRoot(root, p); ok && withinResolvedRoot(display, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// Walk the resolved tree but return names matching the authorized glob prefix.
+func (d *Driver) listingRoot(prefix string) string {
+	for _, root := range d.namespaces {
 		uri, err := URIFromPath(root)
 		if err != nil {
 			continue
@@ -33,47 +71,39 @@ func (d *Driver) listingRoot(prefix string) string {
 			return root
 		}
 	}
-	// Handle a Windows alias different from both spellings saved on the driver.
 	candidate := filepath.FromSlash("/" + prefix)
 	if len(prefix) >= 2 && prefix[1] == ':' {
 		candidate = filepath.FromSlash(prefix)
 	}
-	normalized, err := normalizePathNames(candidate)
-	if err != nil {
-		return d.root
-	}
-	for _, root := range []string{d.configuredRoot, d.root} {
-		if root == "" {
-			continue
-		}
-		normalizedRoot, err := normalizePathNames(root)
-		if err != nil {
-			continue
-		}
-		display := candidate
-		if withinRoot(normalizedRoot, normalized) {
-			rel, err := filepath.Rel(normalizedRoot, normalized)
-			if err != nil {
-				continue
-			}
-			if rel != "." {
-				for range strings.Split(rel, string(filepath.Separator)) {
-					display = filepath.Dir(display)
-				}
-			}
-		} else if withinRoot(normalized, normalizedRoot) {
-			rel, err := filepath.Rel(normalized, normalizedRoot)
-			if err != nil {
-				continue
-			}
-			display = filepath.Join(display, rel)
-		} else {
-			continue
-		}
-		resolved, err := filepath.EvalSymlinks(display)
-		if err == nil && withinRoot(d.root, resolved) && withinRoot(resolved, d.root) {
+	for _, root := range d.namespaces {
+		if display, ok := alternateRoot(root, candidate); ok {
 			return display
 		}
 	}
 	return d.root
+}
+
+// SameFile compares identities only after both URI namespaces and physical
+// paths are authorized. Directory views use this to hide catalog aliases.
+func (d *Driver) SameFile(ctx context.Context, a, b vfs.URI) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	pa, err := d.localPath(a, true)
+	if err != nil {
+		return false, err
+	}
+	pb, err := d.localPath(b, true)
+	if err != nil {
+		return false, err
+	}
+	ai, err := os.Stat(pa)
+	if err != nil {
+		return false, err
+	}
+	bi, err := os.Stat(pb)
+	if err != nil {
+		return false, err
+	}
+	return os.SameFile(ai, bi), nil
 }

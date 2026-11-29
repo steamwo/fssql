@@ -3,7 +3,6 @@ package gosql
 import (
 	"context"
 	"io/fs"
-	"os"
 	"path"
 	"path/filepath"
 	"runtime"
@@ -42,7 +41,7 @@ func publicLocalDriver(config LocalFileConfig, readOnly bool) (vfs.Driver, error
 		if err != nil {
 			return nil, err
 		}
-		return readOnlyLocalDriver{Driver: driver, RangeReaderOpener: driver, walker: driver, manifestPath: manifest.Path, manifestNativePath: filepath.Join(config.RootDir, directoryCatalogFile)}, nil
+		return readOnlyLocalDriver{Driver: driver, RangeReaderOpener: driver, walker: driver, manifestPath: manifest.Path, manifestURI: manifest, local: driver}, nil
 	}
 	return driver, nil
 }
@@ -51,37 +50,25 @@ func publicLocalDriver(config LocalFileConfig, readOnly bool) (vfs.Driver, error
 type readOnlyLocalDriver struct {
 	vfs.Driver
 	vfs.RangeReaderOpener
-	walker             vfs.ListWalker
-	manifestPath       string
-	manifestNativePath string
+	walker       vfs.ListWalker
+	manifestPath string
+	manifestURI  vfs.URI
+	local        *local.Driver
 }
 
-func (d readOnlyLocalDriver) isManifest(u vfs.URI) bool {
+func (d readOnlyLocalDriver) isManifest(ctx context.Context, u vfs.URI) bool {
 	if u.Path == d.manifestPath || (runtime.GOOS == "windows" && strings.EqualFold(u.Path, d.manifestPath)) {
 		return true
 	}
-	if !strings.EqualFold(path.Base(u.Path), directoryCatalogFile) || d.manifestNativePath == "" {
+	if !strings.EqualFold(path.Base(u.Path), directoryCatalogFile) || d.local == nil {
 		return false
 	}
-	// Alias spellings must not expose the catalog that the directory view
-	// deliberately excludes. Compare file identity only for catalog basenames.
-	candidate := filepath.FromSlash(u.Path)
-	if runtime.GOOS == "windows" && len(candidate) >= 3 && candidate[0] == filepath.Separator && candidate[2] == ':' {
-		candidate = candidate[1:]
-	}
-	if !filepath.IsAbs(candidate) {
-		return false
-	}
-	info, err := os.Stat(candidate)
-	if err != nil {
-		return false
-	}
-	manifest, err := os.Stat(d.manifestNativePath)
-	return err == nil && os.SameFile(info, manifest)
+	same, err := d.local.SameFile(ctx, u, d.manifestURI)
+	return err == nil && same
 }
 
 func (d readOnlyLocalDriver) Stat(ctx context.Context, u vfs.URI) (vfs.ObjectInfo, error) {
-	if d.isManifest(u) {
+	if d.isManifest(ctx, u) {
 		return vfs.ObjectInfo{}, fs.ErrNotExist
 	}
 	return d.Driver.Stat(ctx, u)
@@ -89,13 +76,13 @@ func (d readOnlyLocalDriver) Stat(ctx context.Context, u vfs.URI) (vfs.ObjectInf
 
 func (d readOnlyLocalDriver) List(ctx context.Context, u vfs.URI, opts vfs.ListOptions) (vfs.ListPage, error) {
 	page, err := d.Driver.List(ctx, u, opts)
-	page.Entries = slices.DeleteFunc(page.Entries, func(entry vfs.ListEntry) bool { return d.isManifest(entry.URI) })
+	page.Entries = slices.DeleteFunc(page.Entries, func(entry vfs.ListEntry) bool { return d.isManifest(ctx, entry.URI) })
 	return page, err
 }
 
 func (d readOnlyLocalDriver) WalkList(ctx context.Context, u vfs.URI, prefix string, visit func(vfs.ListEntry) error) error {
 	return d.walker.WalkList(ctx, u, prefix, func(entry vfs.ListEntry) error {
-		if d.isManifest(entry.URI) {
+		if d.isManifest(ctx, entry.URI) {
 			return nil
 		}
 		return visit(entry)

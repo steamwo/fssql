@@ -74,3 +74,49 @@ func TestWindowsLongAndShortRootNames(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowsAliasAuthorizationStopsBeforeUntrustedLookup(t *testing.T) {
+	cases := []struct {
+		candidate   string
+		lookupNames []string
+		want        bool
+		calls       int
+	}{
+		{`\\untrusted-host\share\fssql.json`, nil, false, 0},
+		{`C:\outside\fssql.json`, nil, false, 0},
+		{`D:\allowed\data\fssql.json`, nil, false, 0},
+		{`C:\ALLOWE~1\data\fssql.json`, []string{"outside"}, false, 1},
+		{`C:\ALLOWE~1\data\fssql.json`, []string{"allowed"}, true, 1},
+		{`C:\ALLOWED\data\fssql.json`, []string{"allowed"}, true, 1},
+		{`C:\ALLOWED\data\fssql.json`, []string{"ALLOWED"}, false, 1},
+	}
+	for _, tc := range cases {
+		calls := 0
+		_, ok := alternateWindowsRoot(`C:\allowed\data`, tc.candidate, func(p string) (string, error) {
+			if calls >= len(tc.lookupNames) {
+				t.Fatalf("unexpected lookup: %s", p)
+			}
+			name := tc.lookupNames[calls]
+			calls++
+			return name, nil
+		})
+		if ok != tc.want || calls != tc.calls {
+			t.Fatalf("candidate=%s authorized=%v calls=%d", tc.candidate, ok, calls)
+		}
+	}
+}
+
+func TestWindowsResolvedRootUsesActualComponentCase(t *testing.T) {
+	if !withinResolvedRoot(`C:\Data`, `c:\Data\file`) {
+		t.Fatal("drive case changed physical root")
+	}
+	if withinResolvedRoot(`C:\Data`, `C:\data\file`) {
+		t.Fatal("case-sensitive sibling crossed physical root")
+	}
+	if withinResolvedRoot(`C:\Data`, `C:\DataOutside\file`) {
+		t.Fatal("sibling prefix crossed physical root")
+	}
+	if !withinResolvedRoot(`\\server\share\Data`, `\\SERVER\SHARE\Data\file`) {
+		t.Fatal("UNC volume case changed physical root")
+	}
+}

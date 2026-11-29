@@ -175,3 +175,22 @@ func TestRootAndAncestorAliasesShareOnePhysicalBoundary(t *testing.T) {
 		t.Fatalf("ancestor alias listing=%+v", page)
 	}
 }
+
+func TestUndeclaredOutsideAliasIsNotAnAuthorizedNamespace(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "input.csv"), []byte("ok"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(outside, "undeclared")
+	testDirectoryAlias(t, alias, root)
+	driver, err := NewDriver(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := driver.Stat(context.Background(), mustURI(t, filepath.Join(alias, "input.csv"))); err == nil {
+		t.Fatal("outside alias was implicitly authorized")
+	}
+	if _, err := driver.SameFile(context.Background(), mustURI(t, filepath.Join(alias, "input.csv")), mustURI(t, filepath.Join(root, "input.csv"))); err == nil {
+		t.Fatal("identity comparison bypassed namespace authorization")
+	}
+}
