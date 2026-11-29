@@ -1,0 +1,39 @@
+analyzed_plan
+╭─ Summary ──────────╮
+│ Total Time: 0.456s │
+│ Data Read:  4.9 MB │
+╰────────────────────╯
+╭─ CTE ─────────────────────────────╮
+│ CTE Name: input_seed              │
+│ Table Index: 0                    │
+│ Execution Mode: STREAMING_FANOUT  │
+│ Fanout Mode: BUFFERED             │
+│ Consumers: 1                      │
+│ Direct Consumers: 0               │
+│ Buffered Consumers: 1             │
+│ Chunk Storage: POOLED/COLUMN_DATA │
+│ Order Mode: SEQUENTIAL            │
+│ 0 rows                     10.0ms │
+╰─────────────────┬─────────────────╯
+                  ├──────────────────────────────────╮
+╭─ Table Scan ────┴─────────────────╮  ╭─ Top N ─────┴─────────────╮
+│ Table: seed.main.seed             │  │ Top: 100                  │
+│ Type: Sequential Scan             │  │ Order By: value DESC,     │
+│ Projections: id, value            │  │           id ASC          │
+│ Row Groups Scanned: 9 / 9         │  │ 100 rows          390.0ms │
+│ 1,000,000 rows             30.0ms │  ╰─────────────┒┎────────────╯
+╰───────────────────────────────────╯  ╭─ Projection ┚┖────────────╮
+                                       │ Projections: id, value    │
+                                       │ 100,000,000 rows      0µs │
+                                       ╰─────────────┒┎────────────╯
+                                       ╭─ Cross Product ───────────╮
+                                       │ 100,000,000 rows   10.0ms │
+                                       ╰─────────────┬─────────────╯
+                                                     ├─────────────────────────╮
+                                       ╭─ CTE Scan ──┴─────────────╮  ╭─ Table Scan ────╮
+                                       │ CTE Index: 0              │  │ Function: RANGE │
+                                       │ CTE Mode: BUFFERED        │  │ 100 rows    0µs │
+                                       │ Consumer: 0               │  ╰─────────────────╯
+                                       │ Scan Mode: CHUNK          │
+                                       │ 1,000,000 rows        0µs │
+                                       ╰───────────────────────────╯

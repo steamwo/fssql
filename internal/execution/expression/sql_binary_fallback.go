@@ -2,7 +2,6 @@ package expression
 
 import (
 	"fmt"
-	"math"
 
 	"github.com/steamwo/fssql/internal/core/types"
 	"github.com/steamwo/fssql/internal/core/vector"
@@ -105,6 +104,13 @@ func (e *Executor) executeSQLBigIntBinary(expr *binder.BoundExpression, chunk *v
 	if err != nil {
 		return nil, err
 	}
+	if expr.Op == "%" {
+		if err := int64ModuloBatch(left, right, out, chunk.Cardinality); err != nil {
+			out.Release()
+			return nil, err
+		}
+		return out, nil
+	}
 	var arithmetic Kind
 	switch expr.Op {
 	case "+":
@@ -140,16 +146,6 @@ func (e *Executor) executeSQLBigIntBinary(expr *binder.BoundExpression, chunk *v
 			value, err = semantics.SubInt64(x, y)
 		case "*":
 			value, err = semantics.MulInt64(x, y)
-		case "%":
-			if y == 0 {
-				out.Release()
-				return nil, fmt.Errorf("SQL expression executor: BIGINT modulo by zero")
-			}
-			if x == math.MinInt64 && y == -1 {
-				out.Release()
-				return nil, fmt.Errorf("SQL expression executor: BIGINT modulo overflow")
-			}
-			value = x % y
 		default:
 			out.Release()
 			return nil, fmt.Errorf("SQL expression executor: unsupported BIGINT operator %q", expr.Op)

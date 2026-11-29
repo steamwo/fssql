@@ -87,6 +87,7 @@ func allocatePlan(p *vectorPlan, scope *memory.Scope, bm *memory.BufferManager) 
 	if err != nil {
 		return nil, err
 	}
+	v.SetAllNull()
 	if len(p.children) == 0 {
 		return v, nil
 	}
@@ -112,6 +113,7 @@ type typedDecoder struct {
 	fieldSchema           []types.StructField
 	fieldIndex            map[string]int
 	fieldIndexReservation *memory.Reservation
+	orderedFields         bool // Exact unescaped key checks can use schema order; mismatches fall back.
 }
 
 func newTypedDecoder(scope *memory.Scope, bm *memory.BufferManager) (*typedDecoder, error) {
@@ -151,10 +153,13 @@ func (d *typedDecoder) indexFields(fields []types.StructField, scope *memory.Sco
 	d.fieldIndexReservation = reservation
 	d.fieldSchema = fields
 	d.fieldIndex = make(map[string]int, len(fields))
+	d.orderedFields = true
 	for i, field := range fields {
 		// Preserve the first-match behavior of the linear lookup.
 		if _, exists := d.fieldIndex[field.Name]; !exists {
 			d.fieldIndex[field.Name] = i
+		} else {
+			d.orderedFields = false
 		}
 	}
 	return nil
@@ -251,10 +256,7 @@ func DecodeRecords(records [][]byte, schema []types.StructField, projection Proj
 		if p.selected {
 			v, err = allocatePlan(p, scope, bm)
 		} else {
-			v, err = vector.NewConstant(scope, bm, p.typ, len(records))
-			if err == nil {
-				v.SetNull(0)
-			}
+			v, err = vector.NewNullConstant(p.typ, len(records))
 		}
 		if err != nil {
 			for _, c := range cols {
@@ -301,11 +303,18 @@ func (d *typedDecoder) countRecord(rec []byte, schema []types.StructField, plans
 	if key.Kind == TokenRBrace {
 		return ensureEOF(t)
 	}
+	fieldOrdinal := 0
 	for {
 		if key.Kind != TokenString {
 			return fmt.Errorf("json: expected object key")
 		}
-		idx, err := d.findField(key.Raw, schema)
+		idx := -1
+		if d.orderedFields && fieldOrdinal < len(schema) && bytes.IndexByte(key.Raw, '\\') < 0 && bytes.Equal(key.Raw, []byte(schema[fieldOrdinal].Name)) {
+			idx = fieldOrdinal
+		} else {
+			idx, err = d.findField(key.Raw, schema)
+		}
+		fieldOrdinal++
 		if err != nil {
 			return err
 		}
@@ -458,9 +467,6 @@ func (d *typedDecoder) countValue(t *Tokenizer, first Token, typ types.LogicalTy
 }
 
 func (d *typedDecoder) decodeRecord(rec []byte, row int, schema []types.StructField, plans []*vectorPlan, cols []*vector.Vector) error {
-	for _, c := range cols {
-		c.SetNull(row)
-	}
 	t := NewTokenizer(rec)
 	first, err := t.Next()
 	if err != nil {
@@ -478,11 +484,18 @@ func (d *typedDecoder) decodeRecord(rec []byte, row int, schema []types.StructFi
 	if key.Kind == TokenRBrace {
 		return ensureEOF(t)
 	}
+	fieldOrdinal := 0
 	for {
 		if key.Kind != TokenString {
 			return fmt.Errorf("json: expected object key")
 		}
-		idx, err := d.findField(key.Raw, schema)
+		idx := -1
+		if d.orderedFields && fieldOrdinal < len(schema) && bytes.IndexByte(key.Raw, '\\') < 0 && bytes.Equal(key.Raw, []byte(schema[fieldOrdinal].Name)) {
+			idx = fieldOrdinal
+		} else {
+			idx, err = d.findField(key.Raw, schema)
+		}
+		fieldOrdinal++
 		if err != nil {
 			return err
 		}
@@ -613,9 +626,6 @@ func (d *typedDecoder) decodeValue(t *Tokenizer, first Token, typ types.LogicalT
 		}
 		dst.SetValid(row)
 		children := dst.Children()
-		for _, c := range children {
-			c.SetNull(row)
-		}
 		key, err := t.Next()
 		if err != nil {
 			return err

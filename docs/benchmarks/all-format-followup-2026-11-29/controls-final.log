@@ -1,0 +1,193 @@
+START 2m parquet local inner before 0
+PASS 2m parquet local inner before 0 0.614
+START 2m parquet local inner after 0
+PASS 2m parquet local inner after 0 0.081
+START 2m parquet local inner duckdb 0
+PASS 2m parquet local inner duckdb 0 0.047
+START 2m parquet local inner before 1
+PASS 2m parquet local inner before 1 0.424
+START 2m parquet local inner duckdb 1
+PASS 2m parquet local inner duckdb 1 0.047
+START 2m parquet local inner after 1
+PASS 2m parquet local inner after 1 0.073
+START 2m parquet local inner duckdb 2
+PASS 2m parquet local inner duckdb 2 0.045
+START 2m parquet local inner before 2
+PASS 2m parquet local inner before 2 0.399
+START 2m parquet local inner after 2
+PASS 2m parquet local inner after 2 0.073
+START 2m parquet local inner after 3
+PASS 2m parquet local inner after 3 0.074
+START 2m parquet local inner duckdb 3
+PASS 2m parquet local inner duckdb 3 0.045
+START 2m parquet local inner before 3
+PASS 2m parquet local inner before 3 0.439
+START 2m parquet local left duckdb 0
+PASS 2m parquet local left duckdb 0 0.047
+START 2m parquet local left before 0
+PASS 2m parquet local left before 0 0.142
+START 2m parquet local left after 0
+PASS 2m parquet local left after 0 0.075
+START 2m parquet local left before 1
+PASS 2m parquet local left before 1 0.135
+START 2m parquet local left duckdb 1
+PASS 2m parquet local left duckdb 1 0.044
+START 2m parquet local left after 1
+PASS 2m parquet local left after 1 0.074
+START 2m parquet local left before 2
+PASS 2m parquet local left before 2 0.144
+START 2m parquet local left after 2
+PASS 2m parquet local left after 2 0.069
+START 2m parquet local left duckdb 2
+PASS 2m parquet local left duckdb 2 0.043
+START 2m parquet local left duckdb 3
+PASS 2m parquet local left duckdb 3 0.042
+START 2m parquet local left after 3
+PASS 2m parquet local left after 3 0.069
+START 2m parquet local left before 3
+PASS 2m parquet local left before 3 0.128
+START 2m csv local inner after 0
+PASS 2m csv local inner after 0 0.929
+START 2m csv local inner before 0
+PASS 2m csv local inner before 0 1.365
+START 2m csv local inner duckdb 0
+PASS 2m csv local inner duckdb 0 0.499
+START 2m csv local inner after 1
+PASS 2m csv local inner after 1 0.736
+START 2m csv local inner before 1
+PASS 2m csv local inner before 1 1.417
+START 2m csv local inner duckdb 1
+PASS 2m csv local inner duckdb 1 0.476
+START 2m csv local inner duckdb 2
+PASS 2m csv local inner duckdb 2 0.522
+START 2m csv local inner after 2
+PASS 2m csv local inner after 2 0.74
+START 2m csv local inner before 2
+PASS 2m csv local inner before 2 1.467
+START 2m csv local inner after 3
+PASS 2m csv local inner after 3 0.754
+START 2m csv local inner before 3
+PASS 2m csv local inner before 3 1.455
+START 2m csv local inner duckdb 3
+PASS 2m csv local inner duckdb 3 0.535
+START 2m csv local left before 0
+PASS 2m csv local left before 0 1.149
+START 2m csv local left after 0
+PASS 2m csv local left after 0 0.754
+START 2m csv local left duckdb 0
+PASS 2m csv local left duckdb 0 0.504
+START 2m csv local left duckdb 1
+PASS 2m csv local left duckdb 1 0.507
+START 2m csv local left after 1
+PASS 2m csv local left after 1 0.748
+START 2m csv local left before 1
+PASS 2m csv local left before 1 1.125
+START 2m csv local left duckdb 2
+PASS 2m csv local left duckdb 2 0.5
+START 2m csv local left after 2
+PASS 2m csv local left after 2 0.753
+START 2m csv local left before 2
+PASS 2m csv local left before 2 1.115
+START 2m csv local left duckdb 3
+PASS 2m csv local left duckdb 3 0.525
+START 2m csv local left after 3
+PASS 2m csv local left after 3 0.739
+START 2m csv local left before 3
+PASS 2m csv local left before 3 1.164
+START 2m json local inner duckdb 0
+PASS 2m json local inner duckdb 0 1.228
+START 2m json local inner after 0
+PASS 2m json local inner after 0 2.887
+START 2m json local inner before 0
+PASS 2m json local inner before 0 3.337
+START 2m json local inner before 1
+PASS 2m json local inner before 1 3.394
+START 2m json local inner duckdb 1
+PASS 2m json local inner duckdb 1 0.981
+START 2m json local inner after 1
+PASS 2m json local inner after 1 2.941
+START 2m json local inner before 2
+PASS 2m json local inner before 2 3.374
+START 2m json local inner duckdb 2
+PASS 2m json local inner duckdb 2 1.001
+START 2m json local inner after 2
+PASS 2m json local inner after 2 2.885
+START 2m json local inner before 3
+PASS 2m json local inner before 3 3.283
+START 2m json local inner after 3
+PASS 2m json local inner after 3 2.959
+START 2m json local inner duckdb 3
+PASS 2m json local inner duckdb 3 1.077
+START 2m json local left after 0
+PASS 2m json local left after 0 2.936
+START 2m json local left before 0
+PASS 2m json local left before 0 3.359
+START 2m json local left duckdb 0
+PASS 2m json local left duckdb 0 0.993
+START 2m json local left after 1
+PASS 2m json local left after 1 2.943
+START 2m json local left duckdb 1
+PASS 2m json local left duckdb 1 1.015
+START 2m json local left before 1
+PASS 2m json local left before 1 3.356
+START 2m json local left before 2
+PASS 2m json local left before 2 3.402
+START 2m json local left duckdb 2
+PASS 2m json local left duckdb 2 1.03
+START 2m json local left after 2
+PASS 2m json local left after 2 2.879
+START 2m json local left duckdb 3
+PASS 2m json local left duckdb 3 1.023
+START 2m json local left before 3
+PASS 2m json local left before 3 3.344
+START 2m json local left after 3
+PASS 2m json local left after 3 2.899
+START 2m ndjson local inner duckdb 0
+PASS 2m ndjson local inner duckdb 0 0.899
+START 2m ndjson local inner after 0
+PASS 2m ndjson local inner after 0 2.672
+START 2m ndjson local inner before 0
+PASS 2m ndjson local inner before 0 3.001
+START 2m ndjson local inner after 1
+PASS 2m ndjson local inner after 1 2.679
+START 2m ndjson local inner duckdb 1
+PASS 2m ndjson local inner duckdb 1 0.914
+START 2m ndjson local inner before 1
+PASS 2m ndjson local inner before 1 3.048
+START 2m ndjson local inner after 2
+PASS 2m ndjson local inner after 2 2.735
+START 2m ndjson local inner duckdb 2
+PASS 2m ndjson local inner duckdb 2 0.895
+START 2m ndjson local inner before 2
+PASS 2m ndjson local inner before 2 3.006
+START 2m ndjson local inner duckdb 3
+PASS 2m ndjson local inner duckdb 3 0.832
+START 2m ndjson local inner after 3
+PASS 2m ndjson local inner after 3 2.712
+START 2m ndjson local inner before 3
+PASS 2m ndjson local inner before 3 3.076
+START 2m ndjson local left duckdb 0
+PASS 2m ndjson local left duckdb 0 0.9
+START 2m ndjson local left before 0
+PASS 2m ndjson local left before 0 3.044
+START 2m ndjson local left after 0
+PASS 2m ndjson local left after 0 2.779
+START 2m ndjson local left duckdb 1
+PASS 2m ndjson local left duckdb 1 0.867
+START 2m ndjson local left after 1
+PASS 2m ndjson local left after 1 2.758
+START 2m ndjson local left before 1
+PASS 2m ndjson local left before 1 3.093
+START 2m ndjson local left after 2
+PASS 2m ndjson local left after 2 2.666
+START 2m ndjson local left before 2
+PASS 2m ndjson local left before 2 3.05
+START 2m ndjson local left duckdb 2
+PASS 2m ndjson local left duckdb 2 0.939
+START 2m ndjson local left after 3
+PASS 2m ndjson local left after 3 2.781
+START 2m ndjson local left duckdb 3
+PASS 2m ndjson local left duckdb 3 0.969
+START 2m ndjson local left before 3
+PASS 2m ndjson local left before 3 3.095
+ALL COMPLETE 144

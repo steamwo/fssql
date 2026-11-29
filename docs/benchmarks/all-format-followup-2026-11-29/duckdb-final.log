@@ -1,0 +1,204 @@
+=== RUN   TestDuckDBFileInterop
+--- PASS: TestDuckDBFileInterop (0.76s)
+=== RUN   TestDuckDBTypedWorkload
+    typed_workload_test.go:298: environment={FixtureSHA256: ReferenceVersion:2.0.0 GoVersion:go1.22.12 Platform:linux/amd64 BinarySHA256:fe53a2d0ba6c8f671331a943558dee558df0d9f9e6b4186f81ee06cb6b70e44d CorpusSHA256:392e2294dc6243027c61518b116a95e3899796d8cc75f061f49b4bd76e3cb544 Config:workers:1,memory:64MiB,temp:128MiB,spill:2MiB,timezone:UTC} corpus=typed_workload.json
+=== RUN   TestDuckDBTypedWorkload/TYPE-NULL
+--- PASS: TestDuckDBTypedWorkload/TYPE-NULL (0.00s)
+=== RUN   TestDuckDBTypedWorkload/TYPE-WIDE
+--- PASS: TestDuckDBTypedWorkload/TYPE-WIDE (0.00s)
+=== RUN   TestDuckDBTypedWorkload/TYPE-TIME
+--- PASS: TestDuckDBTypedWorkload/TYPE-TIME (0.00s)
+=== RUN   TestDuckDBTypedWorkload/TYPE-FLOAT
+--- PASS: TestDuckDBTypedWorkload/TYPE-FLOAT (0.00s)
+=== RUN   TestDuckDBTypedWorkload/TYPE-BLOB
+--- PASS: TestDuckDBTypedWorkload/TYPE-BLOB (0.00s)
+=== RUN   TestDuckDBTypedWorkload/ROWS-MULTISET
+--- PASS: TestDuckDBTypedWorkload/ROWS-MULTISET (0.00s)
+=== RUN   TestDuckDBTypedWorkload/ROWS-EMPTY
+--- PASS: TestDuckDBTypedWorkload/ROWS-EMPTY (0.00s)
+=== RUN   TestDuckDBTypedWorkload/UPPER-UNICODE
+--- PASS: TestDuckDBTypedWorkload/UPPER-UNICODE (0.00s)
+=== RUN   TestDuckDBTypedWorkload/UPPER-ROWS
+--- PASS: TestDuckDBTypedWorkload/UPPER-ROWS (0.00s)
+=== RUN   TestDuckDBTypedWorkload/ABS-SIGNED
+--- PASS: TestDuckDBTypedWorkload/ABS-SIGNED (0.00s)
+=== RUN   TestDuckDBTypedWorkload/ABS-UNSIGNED
+--- PASS: TestDuckDBTypedWorkload/ABS-UNSIGNED (0.00s)
+=== RUN   TestDuckDBTypedWorkload/ABS-WIDE
+--- PASS: TestDuckDBTypedWorkload/ABS-WIDE (0.00s)
+=== RUN   TestDuckDBTypedWorkload/ABS-FLOAT
+--- PASS: TestDuckDBTypedWorkload/ABS-FLOAT (0.00s)
+=== RUN   TestDuckDBTypedWorkload/ERROR-CONVERSION
+--- PASS: TestDuckDBTypedWorkload/ERROR-CONVERSION (0.00s)
+=== RUN   TestDuckDBTypedWorkload/ERROR-BINDER
+--- PASS: TestDuckDBTypedWorkload/ERROR-BINDER (0.00s)
+=== RUN   TestDuckDBTypedWorkload/ABS-OVERFLOW8
+--- PASS: TestDuckDBTypedWorkload/ABS-OVERFLOW8 (0.00s)
+=== RUN   TestDuckDBTypedWorkload/ABS-OVERFLOW16
+--- PASS: TestDuckDBTypedWorkload/ABS-OVERFLOW16 (0.00s)
+=== RUN   TestDuckDBTypedWorkload/ABS-OVERFLOW32
+--- PASS: TestDuckDBTypedWorkload/ABS-OVERFLOW32 (0.00s)
+=== RUN   TestDuckDBTypedWorkload/ABS-OVERFLOW64
+--- PASS: TestDuckDBTypedWorkload/ABS-OVERFLOW64 (0.00s)
+=== RUN   TestDuckDBTypedWorkload/ABS-OVERFLOW128
+--- PASS: TestDuckDBTypedWorkload/ABS-OVERFLOW128 (0.00s)
+=== RUN   TestDuckDBTypedWorkload/ABS-INVALID
+--- PASS: TestDuckDBTypedWorkload/ABS-INVALID (0.00s)
+=== RUN   TestDuckDBTypedWorkload/ERROR-PARSER
+--- PASS: TestDuckDBTypedWorkload/ERROR-PARSER (0.00s)
+=== RUN   TestDuckDBTypedWorkload/UPPER-INVALID
+--- PASS: TestDuckDBTypedWorkload/UPPER-INVALID (0.00s)
+=== RUN   TestDuckDBTypedWorkload/ABS-BOOLEAN
+--- PASS: TestDuckDBTypedWorkload/ABS-BOOLEAN (0.00s)
+=== RUN   TestDuckDBTypedWorkload/SCALAR-BATCH
+--- PASS: TestDuckDBTypedWorkload/SCALAR-BATCH (0.01s)
+=== RUN   TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-INNER
+--- PASS: TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-INNER (0.00s)
+=== RUN   TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-LEFT
+--- PASS: TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-LEFT (0.00s)
+=== RUN   TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-RIGHT
+--- PASS: TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-RIGHT (0.00s)
+=== RUN   TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-FULL
+--- PASS: TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-FULL (0.00s)
+=== RUN   TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-EMPTY
+--- PASS: TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-EMPTY (0.01s)
+=== RUN   TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-NULL-SAFE
+--- PASS: TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-NULL-SAFE (0.00s)
+=== RUN   TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-FLOAT
+--- PASS: TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-FLOAT (0.00s)
+=== RUN   TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-DECIMAL
+--- PASS: TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-DECIMAL (0.00s)
+=== RUN   TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-EXPRESSION-FALLBACK
+--- PASS: TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-EXPRESSION-FALLBACK (0.00s)
+=== RUN   TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-GROUP-FALLBACK
+--- PASS: TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-GROUP-FALLBACK (0.00s)
+=== RUN   TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-STRING-COUNT
+--- PASS: TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-STRING-COUNT (0.00s)
+=== RUN   TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-HUGEINT-OVERFLOW
+--- PASS: TestDuckDBTypedWorkload/JOIN-GLOBAL-BATCH-HUGEINT-OVERFLOW (0.00s)
+    typed_workload_test.go:311: workload total=37 passed=37 failed=0 skipped=0 (synthetic cases do not measure production coverage)
+--- PASS: TestDuckDBTypedWorkload (11.66s)
+=== RUN   TestDuckDBTypedSetOperations
+    typed_workload_test.go:298: environment={FixtureSHA256: ReferenceVersion:2.0.0 GoVersion:go1.22.12 Platform:linux/amd64 BinarySHA256:fe53a2d0ba6c8f671331a943558dee558df0d9f9e6b4186f81ee06cb6b70e44d CorpusSHA256:52332795b50971e8dfa4d3d5a4d87025a537ef2263cb89c9bbbad3dd67b07f55 Config:workers:1,memory:64MiB,temp:128MiB,spill:2MiB,timezone:UTC} corpus=typed_set_workload.json
+=== RUN   TestDuckDBTypedSetOperations/SET-UNION
+--- PASS: TestDuckDBTypedSetOperations/SET-UNION (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-UNION-DISTINCT
+--- PASS: TestDuckDBTypedSetOperations/SET-UNION-DISTINCT (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-UNION-ALL
+--- PASS: TestDuckDBTypedSetOperations/SET-UNION-ALL (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-INTERSECT
+--- PASS: TestDuckDBTypedSetOperations/SET-INTERSECT (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-INTERSECT-DISTINCT
+--- PASS: TestDuckDBTypedSetOperations/SET-INTERSECT-DISTINCT (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-INTERSECT-ALL
+--- PASS: TestDuckDBTypedSetOperations/SET-INTERSECT-ALL (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-EXCEPT
+--- PASS: TestDuckDBTypedSetOperations/SET-EXCEPT (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-EXCEPT-DISTINCT
+--- PASS: TestDuckDBTypedSetOperations/SET-EXCEPT-DISTINCT (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-EXCEPT-ALL
+--- PASS: TestDuckDBTypedSetOperations/SET-EXCEPT-ALL (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-PRECEDENCE
+--- PASS: TestDuckDBTypedSetOperations/SET-PRECEDENCE (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-ASSOCIATIVITY
+--- PASS: TestDuckDBTypedSetOperations/SET-ASSOCIATIVITY (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-GROUPED
+--- PASS: TestDuckDBTypedSetOperations/SET-GROUPED (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-RIGHT-GROUPED
+--- PASS: TestDuckDBTypedSetOperations/SET-RIGHT-GROUPED (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-BRANCH-LIMIT
+--- PASS: TestDuckDBTypedSetOperations/SET-BRANCH-LIMIT (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-LEFT-LIMIT
+--- PASS: TestDuckDBTypedSetOperations/SET-LEFT-LIMIT (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-OUTER-LIMIT
+--- PASS: TestDuckDBTypedSetOperations/SET-OUTER-LIMIT (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-DISTINCT-BARRIER
+--- PASS: TestDuckDBTypedSetOperations/SET-DISTINCT-BARRIER (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-ALL-BARRIER
+--- PASS: TestDuckDBTypedSetOperations/SET-ALL-BARRIER (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-ROOT-ORDER
+--- PASS: TestDuckDBTypedSetOperations/SET-ROOT-ORDER (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-RIGHT-NAME
+--- PASS: TestDuckDBTypedSetOperations/SET-RIGHT-NAME (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-MIXED-INTEGER
+--- PASS: TestDuckDBTypedSetOperations/SET-MIXED-INTEGER (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-DECIMAL
+--- PASS: TestDuckDBTypedSetOperations/SET-DECIMAL (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-TEMPORAL
+--- PASS: TestDuckDBTypedSetOperations/SET-TEMPORAL (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-MULTI-COLUMN
+--- PASS: TestDuckDBTypedSetOperations/SET-MULTI-COLUMN (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-MULTI-MISMATCH
+--- PASS: TestDuckDBTypedSetOperations/SET-MULTI-MISMATCH (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-CTE
+--- PASS: TestDuckDBTypedSetOperations/SET-CTE (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-SCALAR
+--- PASS: TestDuckDBTypedSetOperations/SET-SCALAR (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-CORRELATED
+--- PASS: TestDuckDBTypedSetOperations/SET-CORRELATED (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-CORRELATED-ALL
+--- PASS: TestDuckDBTypedSetOperations/SET-CORRELATED-ALL (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-EMPTY-UNION
+--- PASS: TestDuckDBTypedSetOperations/SET-EMPTY-UNION (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-SHAPE-UNION
+--- PASS: TestDuckDBTypedSetOperations/SET-SHAPE-UNION (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-EMPTY-INTERSECT
+--- PASS: TestDuckDBTypedSetOperations/SET-EMPTY-INTERSECT (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-SHAPE-INTERSECT
+--- PASS: TestDuckDBTypedSetOperations/SET-SHAPE-INTERSECT (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-EMPTY-EXCEPT
+--- PASS: TestDuckDBTypedSetOperations/SET-EMPTY-EXCEPT (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-SHAPE-EXCEPT
+--- PASS: TestDuckDBTypedSetOperations/SET-SHAPE-EXCEPT (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-EMPTY-INTERSECT-ALL
+--- PASS: TestDuckDBTypedSetOperations/SET-EMPTY-INTERSECT-ALL (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-SHAPE-INTERSECT-ALL
+--- PASS: TestDuckDBTypedSetOperations/SET-SHAPE-INTERSECT-ALL (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-EMPTY-EXCEPT-ALL
+--- PASS: TestDuckDBTypedSetOperations/SET-EMPTY-EXCEPT-ALL (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-SHAPE-EXCEPT-ALL
+--- PASS: TestDuckDBTypedSetOperations/SET-SHAPE-EXCEPT-ALL (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-FLOAT-UNION
+--- PASS: TestDuckDBTypedSetOperations/SET-FLOAT-UNION (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-FLOAT-INTERSECT
+--- PASS: TestDuckDBTypedSetOperations/SET-FLOAT-INTERSECT (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-FLOAT-EXCEPT
+--- PASS: TestDuckDBTypedSetOperations/SET-FLOAT-EXCEPT (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-FLOAT-INTERSECT-ALL
+--- PASS: TestDuckDBTypedSetOperations/SET-FLOAT-INTERSECT-ALL (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-FLOAT-EXCEPT-ALL
+--- PASS: TestDuckDBTypedSetOperations/SET-FLOAT-EXCEPT-ALL (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-CAST-BARRIER
+--- PASS: TestDuckDBTypedSetOperations/SET-CAST-BARRIER (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-CAST-EXCEPT-ALL
+--- PASS: TestDuckDBTypedSetOperations/SET-CAST-EXCEPT-ALL (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-BOOLEAN-NUMERIC
+--- PASS: TestDuckDBTypedSetOperations/SET-BOOLEAN-NUMERIC (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-TEMPORAL-NS
+--- PASS: TestDuckDBTypedSetOperations/SET-TEMPORAL-NS (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-CORRELATED-NULL
+--- PASS: TestDuckDBTypedSetOperations/SET-CORRELATED-NULL (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-ALIAS-CHAIN
+--- PASS: TestDuckDBTypedSetOperations/SET-ALIAS-CHAIN (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-NAN-PARTITION-INTERSECT-ALL
+--- PASS: TestDuckDBTypedSetOperations/SET-NAN-PARTITION-INTERSECT-ALL (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-NAN-PARTITION-EXCEPT-ALL
+--- PASS: TestDuckDBTypedSetOperations/SET-NAN-PARTITION-EXCEPT-ALL (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-AMBIGUOUS-ORDER
+--- PASS: TestDuckDBTypedSetOperations/SET-AMBIGUOUS-ORDER (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-ORDER-EXPRESSION
+--- PASS: TestDuckDBTypedSetOperations/SET-ORDER-EXPRESSION (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-DISTINCT-ORDER-EXPRESSION
+--- PASS: TestDuckDBTypedSetOperations/SET-DISTINCT-ORDER-EXPRESSION (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-RIGHT-ALIAS-EXPRESSION
+--- PASS: TestDuckDBTypedSetOperations/SET-RIGHT-ALIAS-EXPRESSION (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-DISTINCT-COMPUTED-ORDER-DUPLICATES
+--- PASS: TestDuckDBTypedSetOperations/SET-DISTINCT-COMPUTED-ORDER-DUPLICATES (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-BATCH-COUNTS
+--- PASS: TestDuckDBTypedSetOperations/SET-BATCH-COUNTS (0.00s)
+=== RUN   TestDuckDBTypedSetOperations/SET-IMPLICIT-ALIAS-CHAIN
+--- PASS: TestDuckDBTypedSetOperations/SET-IMPLICIT-ALIAS-CHAIN (0.00s)
+    typed_workload_test.go:311: workload total=59 passed=59 failed=0 skipped=0 (synthetic cases do not measure production coverage)
+--- PASS: TestDuckDBTypedSetOperations (9.36s)
+PASS
+ok  	github.com/steamwo/fssql/test/compat	21.781s

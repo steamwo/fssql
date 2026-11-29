@@ -1,0 +1,22 @@
+{
+  "case": "left",
+  "path": "public-sql",
+  "source": "local",
+  "format": "ndjson",
+  "rows": 2000000,
+  "matched": 1000000,
+  "seconds": 2.750613844,
+  "cpu_seconds": 2.7592190000000003,
+  "allocated_bytes": 436867912,
+  "gc_cycles": 140,
+  "gc_pause_ns": 3227802,
+  "heap_before_bytes": 2986432,
+  "heap_after_bytes": 4462272,
+  "process_max_rss_bytes": 27152384,
+  "rss_end_bytes": 18837504,
+  "managed_peak_bytes": -1,
+  "managed_after_bytes": -1,
+  "fixture_managed_bytes": -1,
+  "pruning_configured": false,
+  "go_version": "go1.23.2"
+}

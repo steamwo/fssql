@@ -5,9 +5,41 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
+
+func TestFileJoinWithLiteralRangeDoesNotBuildLargeCSV(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "fact.csv")
+	var data strings.Builder
+	data.WriteString("id\n")
+	for row := 0; row < 4096; row++ {
+		data.WriteString(strconv.Itoa(row))
+		data.WriteByte('\n')
+	}
+	if err := os.WriteFile(path, []byte(data.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	uri, err := FileURI(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := OpenSQLDB(Config{Workers: 1, MemoryLimitBytes: 4 << 20, SpillMemoryBudgetBytes: 4096, TempLimitBytes: 1024, LocalFiles: &LocalFileConfig{RootDir: root}, TempDir: t.TempDir(), ManifestDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var count int64
+	statement := "SELECT COUNT(*) FROM (SELECT id%3 AS grp FROM read_csv('" + strings.ReplaceAll(uri, "'", "''") + "',header=true,columns={'id':'BIGINT'})) f JOIN range(3) d(id) ON f.grp=d.id"
+	if err := db.QueryRow(statement).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 4096 {
+		t.Fatalf("count=%d", count)
+	}
+}
 
 func TestFileJoinReorderPreservesBoundColumns(t *testing.T) {
 	ctx := context.Background()

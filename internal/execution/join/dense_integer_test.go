@@ -79,7 +79,7 @@ func denseTestChunk(t *testing.T, scope *memory.Scope, bm *memory.BufferManager,
 }
 
 // denseReferenceRows 使用公开向量读接口做独立嵌套循环，核对键、NULL 和输出侧顺序。
-func denseReferenceRows(left, right *vector.DataChunk, nullsEqual bool) []string {
+func denseReferenceRows(left, right *vector.DataChunk, nullsEqual bool, kinds ...Type) []string {
 	keyText := func(v *vector.Vector, row int) string {
 		switch v.Type.ID {
 		case types.TinyInt:
@@ -105,6 +105,7 @@ func denseReferenceRows(left, right *vector.DataChunk, nullsEqual bool) []string
 	}
 	var rows []string
 	for l := 0; l < left.Cardinality; l++ {
+		matched := false
 		for r := 0; r < right.Cardinality; r++ {
 			lv, rv := left.Columns[0].IsValid(l), right.Columns[0].IsValid(r)
 			if !lv || !rv {
@@ -114,7 +115,11 @@ func denseReferenceRows(left, right *vector.DataChunk, nullsEqual bool) []string
 			} else if keyText(left.Columns[0], l) != keyText(right.Columns[0], r) {
 				continue
 			}
+			matched = true
 			rows = append(rows, "_|"+payload(left, l)+"|_|"+payload(right, r))
+		}
+		if !matched && len(kinds) > 0 && kinds[0] == Left {
+			rows = append(rows, "_|"+payload(left, l)+"|_|NULL")
 		}
 	}
 	sort.Strings(rows)
@@ -142,61 +147,66 @@ func TestDenseIntegerJoinRepresentations(t *testing.T) {
 		maximum := ^uint64(0) >> uint(64-width*8)
 		cases = append(cases, integerCase{fmt.Sprintf("unsigned%d", id), typ, []uint64{maximum - 3, maximum - 1, maximum, 0}, []uint64{maximum, maximum - 2, maximum - 3, 0, 0}})
 	}
-	for _, tc := range cases {
-		for _, representation := range []string{"flat", "dictionary", "constant"} {
-			for _, side := range []Side{RightSide, LeftSide} {
-				for _, nullsEqual := range []bool{false, true} {
-					t.Run(fmt.Sprintf("%s/%s/build%d/null%v", tc.name, representation, side, nullsEqual), func(t *testing.T) {
-						manager, bm, quotas, q := newStableExternalHarness(t)
-						build := denseTestChunk(t, q.Memory, bm, tc.typ, tc.values, map[int]bool{len(tc.values) - 1: true}, "flat")
-						probe := denseTestChunk(t, q.Memory, bm, tc.typ, tc.probe, map[int]bool{len(tc.probe) - 1: true}, representation)
-						ts := []types.LogicalType{tc.typ, {ID: types.Varchar}}
-						config := ExternalConfig{Type: Inner, NullsEqual: nullsEqual, LeftTypes: ts, RightTypes: ts, LeftKeys: []int{0}, RightKeys: []int{0}, MemoryBudget: 1 << 20, Scope: q.Memory, Buffers: bm, Temp: q.Temp}
-						left, right := probe, build
-						if side == LeftSide {
-							config.LeftEstimatedBytes, config.RightEstimatedBytes = 1, 2
-							left, right = build, probe
-						}
-						want := denseReferenceRows(left, right, nullsEqual)
-						j, err := NewStableExternal(config)
-						if err != nil {
-							t.Fatal(err)
-						}
-						mask := []bool{false, true, false, true}
-						if err := j.SetRequiredOutputColumns(mask); err != nil {
-							t.Fatal(err)
-						}
-						if err := j.BuildSink().Consume(q.Context(), build); err != nil {
-							t.Fatal(err)
-						}
-						build.Release()
-						if err := j.BuildSink().Finalize(q.Context()); err != nil {
-							t.Fatal(err)
-						}
-						if j.core.dense == nil {
-							t.Fatal("expected dense integer index")
-						}
-						collector := &batchJoinCollector{mask: mask}
-						sink := j.ProbeSink(collector)
-						if err := sink.Consume(q.Context(), probe); err != nil {
-							t.Fatal(err)
-						}
-						probe.Release()
-						if err := sink.Finalize(q.Context()); err != nil {
-							t.Fatal(err)
-						}
-						sort.Strings(collector.rows)
-						if !reflect.DeepEqual(collector.rows, want) {
-							t.Fatalf("got %v want %v", collector.rows, want)
-						}
-						j.Close()
-						if err := q.Close(); err != nil {
-							t.Fatal(err)
-						}
-						if manager.Used() != 0 || quotas.GlobalUsed() != 0 {
-							t.Fatal("resource leak")
-						}
-					})
+	for _, kind := range []Type{Inner, Left} {
+		for _, tc := range cases {
+			for _, representation := range []string{"flat", "dictionary", "constant"} {
+				for _, side := range []Side{RightSide, LeftSide} {
+					if kind == Left && side == LeftSide {
+						continue
+					}
+					for _, nullsEqual := range []bool{false, true} {
+						t.Run(fmt.Sprintf("%d/%s/%s/build%d/null%v", kind, tc.name, representation, side, nullsEqual), func(t *testing.T) {
+							manager, bm, quotas, q := newStableExternalHarness(t)
+							build := denseTestChunk(t, q.Memory, bm, tc.typ, tc.values, map[int]bool{len(tc.values) - 1: true}, "flat")
+							probe := denseTestChunk(t, q.Memory, bm, tc.typ, tc.probe, map[int]bool{len(tc.probe) - 1: true}, representation)
+							ts := []types.LogicalType{tc.typ, {ID: types.Varchar}}
+							config := ExternalConfig{Type: kind, NullsEqual: nullsEqual, LeftTypes: ts, RightTypes: ts, LeftKeys: []int{0}, RightKeys: []int{0}, MemoryBudget: 1 << 20, Scope: q.Memory, Buffers: bm, Temp: q.Temp}
+							left, right := probe, build
+							if side == LeftSide {
+								config.LeftEstimatedBytes, config.RightEstimatedBytes = 1, 2
+								left, right = build, probe
+							}
+							want := denseReferenceRows(left, right, nullsEqual, kind)
+							j, err := NewStableExternal(config)
+							if err != nil {
+								t.Fatal(err)
+							}
+							mask := []bool{false, true, false, true}
+							if err := j.SetRequiredOutputColumns(mask); err != nil {
+								t.Fatal(err)
+							}
+							if err := j.BuildSink().Consume(q.Context(), build); err != nil {
+								t.Fatal(err)
+							}
+							build.Release()
+							if err := j.BuildSink().Finalize(q.Context()); err != nil {
+								t.Fatal(err)
+							}
+							if j.core.dense == nil {
+								t.Fatal("expected dense integer index")
+							}
+							collector := &batchJoinCollector{mask: mask}
+							sink := j.ProbeSink(collector)
+							if err := sink.Consume(q.Context(), probe); err != nil {
+								t.Fatal(err)
+							}
+							probe.Release()
+							if err := sink.Finalize(q.Context()); err != nil {
+								t.Fatal(err)
+							}
+							sort.Strings(collector.rows)
+							if !reflect.DeepEqual(collector.rows, want) {
+								t.Fatalf("got %v want %v", collector.rows, want)
+							}
+							j.Close()
+							if err := q.Close(); err != nil {
+								t.Fatal(err)
+							}
+							if manager.Used() != 0 || quotas.GlobalUsed() != 0 {
+								t.Fatal("resource leak")
+							}
+						})
+					}
 				}
 			}
 		}

@@ -58,7 +58,7 @@ func (e *Executor) Execute(expr *BoundExpression, chunk *vector.DataChunk) (*vec
 	switch expr.Kind {
 	case Column:
 		if expr.ColumnIndex < 0 || expr.ColumnIndex >= len(chunk.Columns) { return nil, fmt.Errorf("column %d out of range", expr.ColumnIndex) }
-		return vector.NewDictionary(chunk.Columns[expr.ColumnIndex], vector.NewSelectionVector(chunk.Cardinality))
+		return vector.NewReference(chunk.Columns[expr.ColumnIndex], chunk.Cardinality)
 	case ConstantInt:
 		v, err := vector.NewConstant(e.Scope, e.Buffers, expr.Type, chunk.Cardinality)
 		if err != nil { return nil, err }

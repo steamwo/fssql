@@ -62,7 +62,7 @@ func int64ArithmeticBatch(kind Kind, left, right, out *vector.Vector, count int)
 }
 
 func denseInt64Data(v *vector.Vector, view vector.FixedWidthView, count int) ([]byte, int, bool) {
-	if v.Kind == vector.Constant {
+	if v.IsConstant() {
 		data, valid := view.Value(0)
 		return data, 0, valid
 	}

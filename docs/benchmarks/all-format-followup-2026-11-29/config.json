@@ -1,0 +1,87 @@
+{
+  "recorded_at_utc": "2026-11-29T00:12:18.544819+00:00",
+  "before_commit": "7cf60d3bd53ce797954a44a45b6b4cbff0ffab57",
+  "after_commit": "ed46e88880a8c876f1f5143e7ac1342b2440603c",
+  "before_production_changes": "none; identical benchmark harness only",
+  "harness_sha256": "d98de3fdd6cac78848024e33d442b4544f88c1ac23fcb3a4582d23e70c1c9223",
+  "files": {
+    "/workspace/work/all-format-perf/before": "3e77957d49ae3781c214d7f4140a6e82c95aeb57534bf1910e0c5a539a701e86",
+    "/workspace/work/all-format-perf/after": "930ba52be4ce2a9462ef651936e1b93e4e282919daf82c718bd40b6dd110bc76",
+    "/workspace/work/all-format-perf/run.py": "2859cd97fd08bb98e715d0440330ad7d97f4b6540f7f2c28f98fc9704974ab3b",
+    "/workspace/fssql/tools/benchmark-100m-vectors/duck_files.py": "424b8654e1a6f75d58f2ae4c43b0dd2126a8d254e1ef637aca8e2a27b5c8851f"
+  },
+  "go_version": "go1.23.2",
+  "duckdb_version": "2.0.0",
+  "duckdb_commit": "d54cbbe3df17e8e5ce68312f483b4155836112aa",
+  "GOMAXPROCS": 1,
+  "GOGC": 100,
+  "GOMEMLIMIT": "off",
+  "query_memory_bytes": 268435456,
+  "duckdb_threads": 1,
+  "cpu_quota": "200000 100000",
+  "memory_limit_bytes": 8589934592,
+  "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+  "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+  "formats": [
+    "csv",
+    "json",
+    "ndjson",
+    "parquet"
+  ],
+  "rows_per_format": 100000000,
+  "bytes_per_format": {
+    "parquet": 431926054,
+    "csv": 3982990540,
+    "json": 10906588990,
+    "ndjson": 10906588890
+  },
+  "source_manifest_sha256": "9abc62b669ab2ec7de1262752a7e964aedc90cb58ff72f4d676a8a8be50671fc",
+  "measurement": {
+    "serialized": true,
+    "fresh_process": true,
+    "2m": {
+      "warmups": 1,
+      "measured_samples": 3,
+      "sources": [
+        "local"
+      ],
+      "cases": [
+        "inner",
+        "left"
+      ],
+      "cohort": "All 96 controls rerun together after the full-scale matrix, using final engine and reference options. The exploratory controls are preserved separately without selecting outliers."
+    },
+    "100m": {
+      "warmups": 0,
+      "measured_samples": 1,
+      "sources": [
+        "local",
+        "s3"
+      ],
+      "cases": [
+        "inner",
+        "left"
+      ],
+      "caveat": "single full-scale diagnostic; no variance/significance or cold-cache claim",
+      "cohort": "Completed full-scale samples retained across resumptions. Candidate is ed46e88; reference uses final explicit-schema/CSV-buffer settings. All records use fresh processes and run serially."
+    }
+  },
+  "s3": "existing localhost MinIO, 200 object sizes and SHA-256 metadata checked against manifest",
+  "query_validation": "INNER count=N sum=N*250.75; LEFT count=N matched=N/2; every sample validates results",
+  "reference_reader_options": "DuckDB preserve_insertion_order=false (aggregate queries), explicit schema for CSV/JSON/NDJSON, JSON format=array; CSV auto_detect=false delim=',' buffer_size=1048576. Native CSV explicit schema, JSON/NDJSON automatic inference. Native A/B SQL identical. All budgets unchanged.",
+  "calibration": "DuckDB JSON inference and full CSV default buffers exceeded 256MiB; final known-schema/1MiB reader configuration tested successfully without increasing memory. Superseded reference samples and failures preserved separately.",
+  "superseded": "Obsolete scan-only candidate and reference-option samples are archived separately. Native baseline production code stays unchanged; final candidate includes literal range cardinality estimates.",
+  "baseline_failures": "Recorded within unchanged 256MiB memory and 1GiB temporary quota; no throughput ratio for failed query.",
+  "native_join_resident_budget_bytes": 268435456,
+  "native_temporary_quota_bytes": 1073741824,
+  "duckdb_temporary_limit": "DuckDB default; not claimed equal to native quota",
+  "reference_harness_revision": "d7c8978",
+  "runtime_resume": {
+    "at_utc": "2026-11-29T03:49:59.239727+00:00",
+    "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+    "cpu_quota": "200000 100000",
+    "memory_limit_bytes": 8589934592,
+    "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+    "note": "Environment restored; binaries, harness, data manifest and all 200 S3 HEAD sizes/SHA metadata rechecked. CPU model/quota/memory limit match. Interrupted JSON S3 LEFT group rerun entirely after restore. Other completed full groups retained; final 2M controls rerun together."
+  }
+}

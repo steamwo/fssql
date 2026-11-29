@@ -1,0 +1,38 @@
+File: after
+Type: cpu
+Time: Nov 29, 2026 at 12:25pm (CST)
+Duration: 2.91s, Total samples = 2.76s (94.92%)
+Showing nodes accounting for 2.61s, 94.57% of 2.76s total
+Dropped 95 nodes (cum <= 0.01s)
+Showing top 30 nodes out of 59
+      flat  flat%   sum%        cum   cum%
+     1.34s 48.55% 48.55%      2.55s 92.39%  github.com/steamwo/fssql/internal/format/json.(*typedDecoder).decodeRecord
+     0.40s 14.49% 63.04%      0.45s 16.30%  github.com/steamwo/fssql/internal/format/json.(*Tokenizer).Next
+     0.39s 14.13% 77.17%      0.59s 21.38%  github.com/steamwo/fssql/internal/format/json.SkipValue (inline)
+     0.20s  7.25% 84.42%      0.20s  7.25%  github.com/steamwo/fssql/internal/format/json.skipValue
+     0.09s  3.26% 87.68%      0.09s  3.26%  indexbytebody
+     0.05s  1.81% 89.49%      0.05s  1.81%  github.com/steamwo/fssql/internal/format/json.scanNumber
+     0.04s  1.45% 90.94%      0.04s  1.45%  internal/runtime/syscall.Syscall6
+     0.04s  1.45% 92.39%      0.04s  1.45%  runtime.memclrNoHeapPointers
+     0.03s  1.09% 93.48%      0.03s  1.09%  memeqbody
+     0.02s  0.72% 94.20%      0.02s  0.72%  github.com/steamwo/fssql/internal/format/json.ensureEOF
+     0.01s  0.36% 94.57%      0.02s  0.72%  github.com/steamwo/fssql/internal/execution/expression.int64ModuloBatch
+         0     0% 94.57%      0.02s  0.72%  bytes.Equal (inline)
+         0     0% 94.57%      0.10s  3.62%  bytes.IndexByte (inline)
+         0     0% 94.57%      0.04s  1.45%  github.com/steamwo/fssql/internal/core/memory.(*BufferManager).Allocate
+         0     0% 94.57%      0.04s  1.45%  github.com/steamwo/fssql/internal/core/memory.DefaultAllocator
+         0     0% 94.57%      0.03s  1.09%  github.com/steamwo/fssql/internal/execution/expression.(*Executor).ExecuteSQL
+         0     0% 94.57%      0.03s  1.09%  github.com/steamwo/fssql/internal/execution/expression.(*Executor).executeSQLBigIntBinary
+         0     0% 94.57%      0.03s  1.09%  github.com/steamwo/fssql/internal/execution/expression.(*Executor).executeSQLBinary
+         0     0% 94.57%      0.02s  0.72%  github.com/steamwo/fssql/internal/execution/join.(*stableExternalProbeSink).Consume
+         0     0% 94.57%      2.74s 99.28%  github.com/steamwo/fssql/internal/execution/pipeline.(*Pipeline).Run.func1
+         0     0% 94.57%      0.02s  0.72%  github.com/steamwo/fssql/internal/execution/pipeline.ConsumeOwnedChunk
+         0     0% 94.57%      2.74s 99.28%  github.com/steamwo/fssql/internal/execution/scheduler.(*Scheduler).runParallel.func1
+         0     0% 94.57%      2.74s 99.28%  github.com/steamwo/fssql/internal/execution/scheduler.execute
+         0     0% 94.57%      0.03s  1.09%  github.com/steamwo/fssql/internal/execution/sqltransform.(*Project).Transform
+         0     0% 94.57%      0.03s  1.09%  github.com/steamwo/fssql/internal/execution/sqltransform.(*Project).TransformOwned
+         0     0% 94.57%      0.02s  0.72%  github.com/steamwo/fssql/internal/format/json.(*NDJSONBinder).Bind
+         0     0% 94.57%      2.69s 97.46%  github.com/steamwo/fssql/internal/format/json.(*NDJSONSource).Next
+         0     0% 94.57%      0.09s  3.26%  github.com/steamwo/fssql/internal/format/json.(*NDJSONSource).read
+         0     0% 94.57%      2.69s 97.46%  github.com/steamwo/fssql/internal/format/json.(*NDJSONSource).runJob
+         0     0% 94.57%      2.56s 92.75%  github.com/steamwo/fssql/internal/format/json.DecodeRecords

@@ -248,13 +248,24 @@ func (e *Executor) executeSQLCast(expr *binder.BoundExpression, chunk *vector.Da
 		return nil, err
 	}
 	defer child.Release()
-	out, err := vector.NewFlat(e.Scope, e.Buffers, expr.Type, chunk.Cardinality)
+	// Keep INTEGER constants scalar when widening, as in DuckDB's vector
+	// executors. Expanding a literal here otherwise writes one value per row.
+	rows := chunk.Cardinality
+	var out *vector.Vector
+	if child.IsConstant() {
+		out, err = vector.NewConstant(e.Scope, e.Buffers, expr.Type, rows)
+		if rows > 0 {
+			rows = 1
+		}
+	} else {
+		out, err = vector.NewFlat(e.Scope, e.Buffers, expr.Type, rows)
+	}
 	if err != nil {
 		return nil, err
 	}
 	switch {
 	case childExpr.Type.ID == types.Integer && expr.Type.ID == types.BigInt:
-		for row := 0; row < chunk.Cardinality; row++ {
+		for row := 0; row < rows; row++ {
 			value, ok := child.Int32(row)
 			if !ok {
 				out.SetNull(row)
@@ -263,7 +274,7 @@ func (e *Executor) executeSQLCast(expr *binder.BoundExpression, chunk *vector.Da
 			out.SetInt64(row, int64(value))
 		}
 	case childExpr.Type.ID == types.Integer && expr.Type.ID == types.Double:
-		for row := 0; row < chunk.Cardinality; row++ {
+		for row := 0; row < rows; row++ {
 			value, ok := child.Int32(row)
 			if !ok {
 				out.SetNull(row)

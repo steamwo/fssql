@@ -43,7 +43,10 @@ func denseIntegerKey(data []byte, width int, signMask uint64) uint64 {
 
 // tryBuildDenseIntegerIndex 根据实际构建数据证明范围和唯一性；不满足条件或配额不足则保留哈希路径。
 func (j *ExternalHashJoin) tryBuildDenseIntegerIndex(ctx context.Context) error {
-	if j.config.Type != Inner || len(j.buildKeys) != 1 {
+	// LEFT keeps one output per probe row after build-key uniqueness is proven.
+	// Other outer joins still need build-side match tracking in the hash path.
+	if (j.config.Type != Inner && j.config.Type != Left) || len(j.buildKeys) != 1 ||
+		(j.config.Type == Left && j.buildSide != RightSide) {
 		return nil
 	}
 	column := j.buildKeys[0]
@@ -170,11 +173,10 @@ func (j *ExternalHashJoin) probeChunk(ctx context.Context, chunk *vector.DataChu
 	if err := exechash.HashChunk(chunk, j.probeKeys, hashes[:chunk.Cardinality]); err != nil {
 		return err
 	}
-	comparer, err := exechash.NewChunkKeyComparer(chunk, j.probeKeys)
-	if err != nil {
+	if err := emitter.comparer.Reset(chunk, j.probeKeys); err != nil {
 		return err
 	}
-	return j.probeBatch(ctx, chunk, hashes[:chunk.Cardinality], comparer, emitter, stable)
+	return j.probeBatch(ctx, chunk, hashes[:chunk.Cardinality], &emitter.comparer, emitter, stable)
 }
 
 // probeDenseIntegers 一次收集整批匹配行；唯一构建键保证每个 probe 行最多产生一行。
@@ -208,12 +210,17 @@ func (j *ExternalHashJoin) probeDenseIntegers(ctx context.Context, chunk *vector
 		ref := d.nullRef
 		if valid {
 			offset := denseIntegerKey(data, d.width, d.signMask) - d.minimum
-			if offset >= uint64(len(d.slots)/8) {
-				continue
+			ref = 0
+			if offset < uint64(len(d.slots)/8) {
+				ref = binary.LittleEndian.Uint64(d.slots[int(offset)*8:])
 			}
-			ref = binary.LittleEndian.Uint64(d.slots[int(offset)*8:])
 		}
 		if ref == 0 {
+			if j.config.Type == Left {
+				emitter.probeRows[emitter.count] = row
+				emitter.buildRows[emitter.count] = nil
+				emitter.count++
+			}
 			continue
 		}
 		data = d.partitions[ref&255]

@@ -49,7 +49,10 @@ func (m *ValidityMask) SetValid(i int, valid bool) {
 }
 func (m *ValidityMask) Count() int { return m.count }
 
-type SelectionVector struct{ indices []uint32 }
+type SelectionVector struct {
+	indices       []uint32
+	identityCount int // Nonzero only for an immutable, implicit identity selection.
+}
 
 func NewSelectionVector(count int) SelectionVector {
 	s := SelectionVector{indices: make([]uint32, count)}
@@ -61,8 +64,21 @@ func NewSelectionVector(count int) SelectionVector {
 func SelectionFrom(indices []uint32) SelectionVector {
 	return SelectionVector{indices: append([]uint32(nil), indices...)}
 }
-func (s SelectionVector) Len() int         { return len(s.indices) }
-func (s SelectionVector) Get(i int) int    { return int(s.indices[i]) }
+func (s SelectionVector) Len() int {
+	if s.indices == nil {
+		return s.identityCount
+	}
+	return len(s.indices)
+}
+func (s SelectionVector) Get(i int) int {
+	if s.indices == nil {
+		if i < 0 || i >= s.identityCount {
+			panic("selection index out of range")
+		}
+		return i
+	}
+	return int(s.indices[i])
+}
 func (s SelectionVector) Set(i, value int) { s.indices[i] = uint32(value) }
 
 type StringRef struct {
@@ -220,6 +236,24 @@ func NewConstant(scope *memory.Scope, bm *memory.BufferManager, typ types.Logica
 	v.validity = NewValidityMask(1)
 	return v, nil
 }
+
+// NewNullConstant creates an immutable typed NULL without payload/heap storage.
+// It is suitable for pruned columns. Reads and repeated SetNull are supported;
+// use NewConstant when the caller needs to write a non-NULL value later.
+func NewNullConstant(typ types.LogicalType, count int) (*Vector, error) {
+	if count < 0 {
+		return nil, errors.New("negative vector size")
+	}
+	return &Vector{Type: typ, Kind: Constant, count: count, validity: ValidityMask{valid: make([]uint64, 1), count: 1}}, nil
+}
+
+// SetAllNull initializes an exclusively owned vector in one validity-mask pass.
+func (v *Vector) SetAllNull() {
+	if v.Kind == Dictionary {
+		panic("cannot mutate dictionary validity")
+	}
+	clear(v.validity.valid)
+}
 func NewDictionary(child *Vector, sel SelectionVector) (*Vector, error) {
 	for i := 0; i < sel.Len(); i++ {
 		if sel.Get(i) < 0 || sel.Get(i) >= child.count {
@@ -228,7 +262,35 @@ func NewDictionary(child *Vector, sel SelectionVector) (*Vector, error) {
 	}
 	return &Vector{Type: child.Type, Kind: Dictionary, count: sel.Len(), dictChild: child, dictSel: sel, validity: NewValidityMask(sel.Len())}, nil
 }
+
+// NewReference borrows an immutable prefix without allocating identity indices
+// or a second validity mask. The child must outlive the reference. Releasing
+// the reference leaves the child and its buffers alive, like NewDictionary.
+func NewReference(child *Vector, count int) (*Vector, error) {
+	if child == nil || count < 0 || count > child.count {
+		return nil, errors.New("invalid vector reference cardinality")
+	}
+	return &Vector{Type: child.Type, Kind: Dictionary, count: count, dictChild: child, dictSel: SelectionVector{identityCount: count}}, nil
+}
 func (v *Vector) Count() int         { return v.count }
+
+// IsConstant includes borrowed/selected references to a constant child.
+func (v *Vector) IsConstant() bool {
+	for v != nil && v.Kind == Dictionary {
+		v = v.dictChild
+	}
+	return v != nil && v.Kind == Constant
+}
+
+// ResetStringHeap reuses the storage of a flat output vector. All previously
+// written values must be dead and every consumed row must be overwritten before
+// the next read. Fixed-width vectors need no reset; their gathers write validity.
+func (v *Vector) ResetStringHeap() {
+	if v.Kind == Flat && v.heap != nil {
+		v.heap.used = 0
+	}
+}
+
 func (v *Vector) IsValid(i int) bool { idx, base := v.resolve(i); return base.validity.IsValid(idx) }
 func (v *Vector) SetNull(i int) {
 	if v.Kind == Dictionary {

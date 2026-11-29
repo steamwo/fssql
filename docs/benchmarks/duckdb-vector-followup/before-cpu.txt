@@ -1,0 +1,53 @@
+File: profile
+Type: cpu
+Time: Nov 29, 2026 at 12:48am (CST)
+Duration: 10.77s, Total samples = 10.66s (99.02%)
+Showing nodes accounting for 5.85s, 54.88% of 10.66s total
+Dropped 218 nodes (cum <= 0.05s)
+Showing top 45 nodes out of 106
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%     10.22s 95.87%  github.com/steamwo/fssql/internal/execution/pipeline.(*Pipeline).Run.func1
+         0     0%     0%     10.22s 95.87%  github.com/steamwo/fssql/internal/execution/scheduler.(*Scheduler).runParallel.func1
+         0     0%     0%     10.22s 95.87%  github.com/steamwo/fssql/internal/execution/scheduler.execute
+     0.03s  0.28%  0.28%      5.74s 53.85%  github.com/steamwo/fssql/internal/execution/sqltransform.(*Project).Transform
+         0     0%  0.28%      5.74s 53.85%  github.com/steamwo/fssql/internal/execution/sqltransform.(*Project).TransformOwned
+         0     0%  0.28%      5.71s 53.56%  github.com/steamwo/fssql/internal/execution/expression.(*Executor).ExecuteSQL
+     0.33s  3.10%  3.38%      5.66s 53.10%  github.com/steamwo/fssql/internal/execution/expression.(*Executor).executeSQLBigIntBinary
+         0     0%  3.38%      5.66s 53.10%  github.com/steamwo/fssql/internal/execution/expression.(*Executor).executeSQLBinary
+         0     0%  3.38%      2.68s 25.14%  github.com/steamwo/fssql/internal/format/parquet.(*RuntimeSource).Next
+         0     0%  3.38%      2.62s 24.58%  github.com/steamwo/fssql/internal/format/parquet.(*RuntimeSource).runClaimedTask
+        2s 18.76% 22.14%      2.60s 24.39%  github.com/steamwo/fssql/internal/core/memory.(*Buffer).Bytes
+         0     0% 22.14%      2.34s 21.95%  runtime.systemstack
+     0.01s 0.094% 22.23%      2.31s 21.67%  github.com/steamwo/fssql/internal/format/parquet.(*RowGroupScanner).Next
+     0.08s  0.75% 22.98%      2.31s 21.67%  runtime.mallocgc
+         0     0% 22.98%      2.30s 21.58%  github.com/steamwo/fssql/internal/format/parquet.(*ColumnCursor).ReadScalar
+         0     0% 22.98%      2.30s 21.58%  github.com/steamwo/fssql/internal/format/parquet.(*scalarColumnReader).Read
+     0.05s  0.47% 23.45%      2.05s 19.23%  github.com/steamwo/fssql/internal/execution/expression.(*Executor).executeSQLCast
+     0.01s 0.094% 23.55%      1.94s 18.20%  runtime.makeslice
+         0     0% 23.55%      1.87s 17.54%  github.com/steamwo/fssql/internal/core/memory.(*BufferManager).Allocate
+     0.85s  7.97% 31.52%      1.81s 16.98%  runtime.scanobject
+         0     0% 31.52%      1.79s 16.79%  github.com/steamwo/fssql/internal/execution/pipeline.ConsumeOwnedChunk
+         0     0% 31.52%      1.79s 16.79%  github.com/steamwo/fssql/internal/format/parquet.(*ColumnCursor).readScalarBatch
+         0     0% 31.52%      1.79s 16.79%  github.com/steamwo/fssql/internal/format/parquet.(*ColumnCursor).readScalarInto
+         0     0% 31.52%      1.77s 16.60%  github.com/steamwo/fssql/internal/execution/join.(*stableExternalProbeSink).Consume
+         0     0% 31.52%      1.69s 15.85%  github.com/steamwo/fssql/internal/core/memory.DefaultAllocator
+     0.36s  3.38% 34.90%      1.67s 15.67%  github.com/steamwo/fssql/internal/core/vector.(*Vector).SetInt64
+     0.30s  2.81% 37.71%      1.66s 15.57%  github.com/steamwo/fssql/internal/core/vector.(*Vector).Int64
+         0     0% 37.71%      1.63s 15.29%  github.com/steamwo/fssql/internal/format/parquet.(*ColumnCursor).loadPage (inline)
+         0     0% 37.71%      1.63s 15.29%  github.com/steamwo/fssql/internal/format/parquet.(*ColumnCursor).loadPageSkipping
+         0     0% 37.71%      1.54s 14.45%  runtime.deductAssistCredit
+         0     0% 37.71%      1.54s 14.45%  runtime.gcAssistAlloc
+         0     0% 37.71%      1.52s 14.26%  runtime.gcAssistAlloc.func1
+         0     0% 37.71%      1.52s 14.26%  runtime.gcAssistAlloc1
+         0     0% 37.71%      1.52s 14.26%  runtime.gcDrainN
+         0     0% 37.71%      1.46s 13.70%  github.com/steamwo/fssql/internal/core/vector.NewFlat
+         0     0% 37.71%      1.38s 12.95%  github.com/steamwo/fssql/internal/format/parquet.(*ColumnCursor).loadDataV1
+         0     0% 37.71%      1.38s 12.95%  github.com/steamwo/fssql/internal/format/parquet.DecompressManaged
+     0.41s  3.85% 41.56%      0.99s  9.29%  github.com/steamwo/fssql/internal/format/parquet.decodeSnappyInto
+         0     0% 41.56%      0.91s  8.54%  github.com/steamwo/fssql/internal/execution/join.(*batchEmitter).flush
+         0     0% 41.56%      0.86s  8.07%  github.com/steamwo/fssql/internal/execution/join.(*ExternalHashJoin).probeChunk
+     0.64s  6.00% 47.56%      0.86s  8.07%  github.com/steamwo/fssql/internal/execution/join.(*ExternalHashJoin).probeDenseIntegers
+     0.20s  1.88% 49.44%      0.83s  7.79%  github.com/steamwo/fssql/internal/core/vector.(*Vector).Int32
+     0.58s  5.44% 54.88%      0.73s  6.85%  runtime.findObject
+         0     0% 54.88%      0.69s  6.47%  github.com/steamwo/fssql/internal/execution/aggregate.(*ExternalAggregate).ConsumeJoinBatch
+         0     0% 54.88%      0.69s  6.47%  github.com/steamwo/fssql/internal/execution/aggregate.(*ExternalAggregate).consumeWorkerInput

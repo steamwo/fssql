@@ -1,0 +1,38 @@
+File: after
+Type: cpu
+Time: Nov 29, 2026 at 12:25pm (CST)
+Duration: 4.21s, Total samples = 4.10s (97.29%)
+Showing nodes accounting for 3.62s, 88.29% of 4.10s total
+Dropped 120 nodes (cum <= 0.02s)
+Showing top 30 nodes out of 121
+      flat  flat%   sum%        cum   cum%
+     0.62s 15.12% 15.12%      0.62s 15.12%  github.com/golang/snappy.decode
+     0.53s 12.93% 28.05%      0.96s 23.41%  runtime.scanobject
+     0.44s 10.73% 38.78%      0.73s 17.80%  github.com/steamwo/fssql/internal/execution/join.(*ExternalHashJoin).probeDenseIntegers
+     0.31s  7.56% 46.34%      0.44s 10.73%  github.com/steamwo/fssql/internal/execution/expression.int64ModuloBatch
+     0.30s  7.32% 53.66%      0.30s  7.32%  runtime.memclrNoHeapPointers
+     0.20s  4.88% 58.54%      0.29s  7.07%  runtime.findObject
+     0.11s  2.68% 61.22%      0.11s  2.68%  internal/runtime/syscall.Syscall6
+     0.10s  2.44% 63.66%      0.10s  2.44%  github.com/steamwo/fssql/internal/core/vector.(*ValidityMask).SetValid (inline)
+     0.09s  2.20% 65.85%      0.09s  2.20%  github.com/steamwo/fssql/internal/execution/expression.checkInt64Modulo
+     0.08s  1.95% 67.80%      0.18s  4.39%  gcWriteBarrier
+     0.08s  1.95% 69.76%      0.15s  3.66%  github.com/steamwo/fssql/internal/execution/aggregate.(*HashAggregate).ConsumeJoinBatch
+     0.06s  1.46% 71.22%      0.06s  1.46%  github.com/steamwo/fssql/internal/execution/join.denseIntegerKey (inline)
+     0.06s  1.46% 72.68%      0.07s  1.71%  runtime.spanOf (inline)
+     0.06s  1.46% 74.15%      0.15s  3.66%  runtime.wbBufFlush1
+     0.05s  1.22% 75.37%      0.05s  1.22%  encoding/binary.littleEndian.Uint64 (inline)
+     0.05s  1.22% 76.59%      0.06s  1.46%  github.com/steamwo/fssql/internal/execution/aggregate.updateJoinBuildFixed
+     0.05s  1.22% 77.80%      0.97s 23.66%  github.com/steamwo/fssql/internal/execution/sqltransform.(*Project).Transform
+     0.05s  1.22% 79.02%      0.05s  1.22%  runtime.(*gcWork).putFast (inline)
+     0.05s  1.22% 80.24%      0.16s  3.90%  runtime.greyobject
+     0.04s  0.98% 81.22%      0.04s  0.98%  runtime.(*mspan).heapBitsSmallForAddr
+     0.04s  0.98% 82.20%      0.14s  3.41%  runtime.bulkBarrierPreWrite
+     0.04s  0.98% 83.17%      0.04s  0.98%  runtime.typePointers.next
+     0.03s  0.73% 83.90%      0.04s  0.98%  context.(*cancelCtx).Err
+     0.03s  0.73% 84.63%      0.03s  0.73%  runtime.(*mspan).base (inline)
+     0.03s  0.73% 85.37%      0.03s  0.73%  runtime.(*mspan).divideByElemSize (inline)
+     0.03s  0.73% 86.10%      1.32s 32.20%  runtime.mallocgc
+     0.03s  0.73% 86.83%      0.03s  0.73%  runtime.memmove
+     0.02s  0.49% 87.32%      0.14s  3.41%  github.com/steamwo/fssql/internal/core/vector.(*Vector).WriteFixedWidth
+     0.02s  0.49% 87.80%      0.04s  0.98%  runtime.(*_panic).start
+     0.02s  0.49% 88.29%      0.07s  1.71%  runtime.(*wbBuf).get1 (inline)

@@ -1,0 +1,89 @@
+{
+  "samples": [
+    {
+      "format": "parquet",
+      "rows": 100000000,
+      "case": "left",
+      "command": [
+        "/workspace/work/all-format-perf/after",
+        "-source",
+        "local",
+        "-format",
+        "parquet",
+        "-case",
+        "left",
+        "-file-pattern",
+        "part-*",
+        "-sql-rows",
+        "100000000",
+        "-profile-prefix",
+        "/workspace/work/all-format-perf/final-parquet"
+      ],
+      "engine_sha256": "930ba52be4ce2a9462ef651936e1b93e4e282919daf82c718bd40b6dd110bc76"
+    },
+    {
+      "format": "csv",
+      "rows": 2000000,
+      "case": "left",
+      "command": [
+        "/workspace/work/all-format-perf/after",
+        "-source",
+        "local",
+        "-format",
+        "csv",
+        "-case",
+        "left",
+        "-file-pattern",
+        "part-00000",
+        "-sql-rows",
+        "2000000",
+        "-profile-prefix",
+        "/workspace/work/all-format-perf/final-csv"
+      ],
+      "engine_sha256": "930ba52be4ce2a9462ef651936e1b93e4e282919daf82c718bd40b6dd110bc76"
+    },
+    {
+      "format": "json",
+      "rows": 2000000,
+      "case": "left",
+      "command": [
+        "/workspace/work/all-format-perf/after",
+        "-source",
+        "local",
+        "-format",
+        "json",
+        "-case",
+        "left",
+        "-file-pattern",
+        "part-00000",
+        "-sql-rows",
+        "2000000",
+        "-profile-prefix",
+        "/workspace/work/all-format-perf/final-json"
+      ],
+      "engine_sha256": "930ba52be4ce2a9462ef651936e1b93e4e282919daf82c718bd40b6dd110bc76"
+    },
+    {
+      "format": "ndjson",
+      "rows": 2000000,
+      "case": "left",
+      "command": [
+        "/workspace/work/all-format-perf/after",
+        "-source",
+        "local",
+        "-format",
+        "ndjson",
+        "-case",
+        "left",
+        "-file-pattern",
+        "part-00000",
+        "-sql-rows",
+        "2000000",
+        "-profile-prefix",
+        "/workspace/work/all-format-perf/final-ndjson"
+      ],
+      "engine_sha256": "930ba52be4ce2a9462ef651936e1b93e4e282919daf82c718bd40b6dd110bc76"
+    }
+  ],
+  "note": "Candidate-only single hotspot samples collected after formal timings. Profiler overhead affects counters and timing; not part of the A/B matrix. CPU percentages overlap between parent and child call chains."
+}

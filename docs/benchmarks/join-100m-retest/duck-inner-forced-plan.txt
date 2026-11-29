@@ -1,0 +1,33 @@
+analyzed_plan
+╭─ Summary ──────────╮
+│ Total Time: 0.282s │
+│ Data Read:  2.6 MB │
+╰────────────────────╯
+╭─ Ungrouped Aggregate ──────────╮
+│ Aggregates: count_star(),      │
+│             sum(#0)            │
+│ 1 row                  100.0ms │
+╰────────────────┒┎──────────────╯
+╭─ Projection ───┚┖──────────────╮
+│ Projections: weight            │
+│ 100,000,000 rows           0µs │
+╰────────────────┒┎──────────────╯
+╭─ Hash Join ────┚┖──────────────╮
+│ Join Type: INNER               │
+│ Conditions: grp = grp          │
+│ 100,000,000 rows       130.0ms │
+╰────────────────┰┰──────────────╯
+                 ┃┠────────────────────────────────────────────────────╮
+╭─ Cross Product ┚┖──────────────╮                       ╭─ Table Scan ┴─────────────╮
+│ 100,000,000 rows        10.0ms │                       │ Table: seed.main.dim      │
+╰────────────────┬───────────────╯                       │ Type: Sequential Scan     │
+                 ├───────────────────────────╮           │ Projections: grp, weight  │
+╭─ Table Scan ───┴───────────────╮  ╭─ Table Scan ────╮  │ Row Groups Scanned: 1 / 1 │
+│ Table: seed.main.seed          │  │ Function: RANGE │  │ 1,000 rows            0µs │
+│ Type: Sequential Scan          │  │ 100 rows    0µs │  ╰───────────────────────────╯
+│ Projections: grp               │  ╰─────────────────╯
+│ Dynamic Filters:               │
+│ optional: grp IN PRF(grp)      │
+│ Row Groups Scanned: 9 / 9      │
+│ 1,000,000 rows          10.0ms │
+╰────────────────────────────────╯

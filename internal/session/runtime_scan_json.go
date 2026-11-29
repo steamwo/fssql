@@ -27,6 +27,7 @@ func NewJSONScanOpenAdapter(binder *jsonformat.JSONBinder, rangeBytes int64) (Sc
 				Pattern:             spec.Source,
 				ExpectedFingerprint: string(spec.Fingerprint),
 				RangeBytes:          rangeBytes,
+				Projection:          append([]int(nil), spec.Pushdown.Projection...),
 			})
 		},
 	}, nil

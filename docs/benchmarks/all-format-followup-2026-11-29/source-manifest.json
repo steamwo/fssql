@@ -1,0 +1,1837 @@
+{
+  "name": "wide-100m-v1",
+  "rows_per_format": 100000000,
+  "columns": {
+    "id": "BIGINT",
+    "a": "BIGINT",
+    "b": "BIGINT",
+    "c": "BIGINT",
+    "d": "BIGINT",
+    "e": "BIGINT",
+    "f": "BIGINT",
+    "g": "BIGINT",
+    "h": "BIGINT",
+    "i": "BIGINT",
+    "j": "BIGINT",
+    "k": "BIGINT",
+    "l": "BIGINT",
+    "m": "BIGINT",
+    "n": "BIGINT",
+    "o": "VARCHAR"
+  },
+  "shards_per_format": 50,
+  "rows_per_shard": 2000000,
+  "csv_header": true,
+  "csv_null": "",
+  "parquet_compression": "snappy",
+  "s3_endpoint": "http://127.0.0.1:19000",
+  "validation": "DuckDB count, ID min/max/sum for each local shard; full SHA-256 comparison of each S3 object; representative DuckDB reads on both sources",
+  "bytes_per_format": {
+    "parquet": 431926054,
+    "csv": 3982990540,
+    "json": 10906588990,
+    "ndjson": 10906588890
+  },
+  "files": [
+    {
+      "format": "parquet",
+      "shard": 0,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00000.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00000.parquet",
+      "bytes": 8638741,
+      "sha256": "e8613b2d4691058a822c0cfcf6f97179b29ab448856524ae1630ffa1571a70bd"
+    },
+    {
+      "format": "csv",
+      "shard": 0,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00000.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00000.csv",
+      "bytes": 76770923,
+      "sha256": "fe90d3aa66504daeee9616c743e3fd47b0eded76568a05cc0db9114ea98dc2a8"
+    },
+    {
+      "format": "json",
+      "shard": 0,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00000.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00000.json",
+      "bytes": 215242892,
+      "sha256": "5149a648638d3d1c75975c1717f656175d393692520e4c54085b330f9363c358"
+    },
+    {
+      "format": "ndjson",
+      "shard": 0,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00000.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00000.ndjson",
+      "bytes": 215242890,
+      "sha256": "f9a2587f0fd671c88b409095f25316ca43d40d02e9df0d536445a608c6d73a82"
+    },
+    {
+      "format": "parquet",
+      "shard": 1,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00001.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00001.parquet",
+      "bytes": 8638883,
+      "sha256": "a1767c0851066566f4e3af32abad9091ebb317df69cc3f790ce0708662a6d8cb"
+    },
+    {
+      "format": "csv",
+      "shard": 1,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00001.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00001.csv",
+      "bytes": 77882033,
+      "sha256": "baa1f2a926e42e70089f68c3dfddc46153b32231967e0997e797c42ffead27c5"
+    },
+    {
+      "format": "json",
+      "shard": 1,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00001.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00001.json",
+      "bytes": 216354002,
+      "sha256": "389899b4c27df2503b43d9f313a33ecc02b929aa5ebfa5f916185b7fea5edf42"
+    },
+    {
+      "format": "ndjson",
+      "shard": 1,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00001.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00001.ndjson",
+      "bytes": 216354000,
+      "sha256": "42224d5124d74cece48b685567bfc55088516fd5959b43ec1fdf38ade2797589"
+    },
+    {
+      "format": "parquet",
+      "shard": 2,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00002.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00002.parquet",
+      "bytes": 8638067,
+      "sha256": "a3c73668d2b9282ab9bf5ea547e7faa248791830293968bdd4a3e8678399c9c2"
+    },
+    {
+      "format": "csv",
+      "shard": 2,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00002.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00002.csv",
+      "bytes": 77882033,
+      "sha256": "063089faf4a867ad88a3f0940a6113f3909d25f743d2a2033dd0e243d2bb2ab9"
+    },
+    {
+      "format": "json",
+      "shard": 2,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00002.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00002.json",
+      "bytes": 216354002,
+      "sha256": "230a3bbb27f8ad5a61d46ccb7872f1184f97baed6200dd9b5d6fc77e9c0103e8"
+    },
+    {
+      "format": "ndjson",
+      "shard": 2,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00002.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00002.ndjson",
+      "bytes": 216354000,
+      "sha256": "69230687410dff1f57b94475b719a4bca1c3b8f2dd6cc097d81f81e272f8e4c3"
+    },
+    {
+      "format": "parquet",
+      "shard": 3,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00003.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00003.parquet",
+      "bytes": 8638377,
+      "sha256": "ac79b46ab0f4aafdb2874db1ff309675a47ab31fcf4edded32b3c0eef97b9552"
+    },
+    {
+      "format": "csv",
+      "shard": 3,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00003.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00003.csv",
+      "bytes": 77882033,
+      "sha256": "955bb5fe1ed0ab1c8e07c09e4f166c76f5118c2b07707f0800f63b397390a035"
+    },
+    {
+      "format": "json",
+      "shard": 3,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00003.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00003.json",
+      "bytes": 216354002,
+      "sha256": "3d5afa7c35069c8fc1cf4af121d7004117ef0c69cb810cafd0681b569d4dad22"
+    },
+    {
+      "format": "ndjson",
+      "shard": 3,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00003.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00003.ndjson",
+      "bytes": 216354000,
+      "sha256": "4315672bcd3d4f15887480a832500f8f65616b0a79b429e32991d0dc5d636dbc"
+    },
+    {
+      "format": "parquet",
+      "shard": 4,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00004.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00004.parquet",
+      "bytes": 8638093,
+      "sha256": "6b6f0e0e9450c080aac8c8d9f9b8a08266710af5319883b4145c87cb87460437"
+    },
+    {
+      "format": "csv",
+      "shard": 4,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00004.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00004.csv",
+      "bytes": 77882033,
+      "sha256": "44188024c05546de44e26958fe456aad31862b980418f09563c5e4cb3115130d"
+    },
+    {
+      "format": "json",
+      "shard": 4,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00004.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00004.json",
+      "bytes": 216354002,
+      "sha256": "269173e4b5076777b93a2acf9596ee34ea791ada3f2961b7725b1756a7d13774"
+    },
+    {
+      "format": "ndjson",
+      "shard": 4,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00004.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00004.ndjson",
+      "bytes": 216354000,
+      "sha256": "5287dbb65c2b215684d99ce17637e1695a02efbdc641c94e31d2c59ee9ccbab2"
+    },
+    {
+      "format": "parquet",
+      "shard": 5,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00005.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00005.parquet",
+      "bytes": 8638381,
+      "sha256": "6fee226fd681e432a6ab2e007bd74636aa038e0d9bdf1b63abcb03bcc89d8086"
+    },
+    {
+      "format": "csv",
+      "shard": 5,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00005.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00005.csv",
+      "bytes": 79882033,
+      "sha256": "6bbca3fda56da0308be0aecf20fc60d987e7f6e56e57613ad05334dc3383861e"
+    },
+    {
+      "format": "json",
+      "shard": 5,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00005.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00005.json",
+      "bytes": 218354002,
+      "sha256": "a8bf6bb2948ecbee1bf5b43a596868fe1e172bc9b4f6cf621f06321e2b59ec70"
+    },
+    {
+      "format": "ndjson",
+      "shard": 5,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00005.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00005.ndjson",
+      "bytes": 218354000,
+      "sha256": "288ac012b16a011d5054cea320bad1146ef86c99eb0a7c8951d8f047969f6d41"
+    },
+    {
+      "format": "parquet",
+      "shard": 6,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00006.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00006.parquet",
+      "bytes": 8638578,
+      "sha256": "789d0f1e7b6f4f950a8dd9db206e33b87ae6d3c34dd314c636313fac84bc44b1"
+    },
+    {
+      "format": "csv",
+      "shard": 6,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00006.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00006.csv",
+      "bytes": 79882033,
+      "sha256": "9d5fe5698da715de442356c17e94d0cf49f2f1d1332f2817fb6779d2d6074c4d"
+    },
+    {
+      "format": "json",
+      "shard": 6,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00006.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00006.json",
+      "bytes": 218354002,
+      "sha256": "2bca55bda6a81c2a5071a40b76e3270e275ff79ebba36e893a1eaea85f62025f"
+    },
+    {
+      "format": "ndjson",
+      "shard": 6,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00006.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00006.ndjson",
+      "bytes": 218354000,
+      "sha256": "435c6d9aaef8d4dbffee8c7bfcc85c7f1ab621c164d8936d51f648107b831898"
+    },
+    {
+      "format": "parquet",
+      "shard": 7,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00007.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00007.parquet",
+      "bytes": 8638838,
+      "sha256": "49b5ea301e56bcfc6177e5c601af679bcc941f88c8cfd63e194d03d6233b2473"
+    },
+    {
+      "format": "csv",
+      "shard": 7,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00007.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00007.csv",
+      "bytes": 79882033,
+      "sha256": "154c1ba8570a3fafaade583679674be14523cef6ddde42c24b316a245a43d9c2"
+    },
+    {
+      "format": "json",
+      "shard": 7,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00007.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00007.json",
+      "bytes": 218354002,
+      "sha256": "70cfde4862e493576002d0e4aad10bf72640bac514ed1aeee65b4a35f3fe7e40"
+    },
+    {
+      "format": "ndjson",
+      "shard": 7,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00007.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00007.ndjson",
+      "bytes": 218354000,
+      "sha256": "09b6b0fff9e4dbd4f4ec245437d8deaf70d1663fb5c70b8870e39725d3a163fc"
+    },
+    {
+      "format": "parquet",
+      "shard": 8,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00008.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00008.parquet",
+      "bytes": 8638241,
+      "sha256": "94288f8df145f0873f869a26241ad5a99058af6eab3472ea4a6cd1dc5939504f"
+    },
+    {
+      "format": "csv",
+      "shard": 8,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00008.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00008.csv",
+      "bytes": 79882033,
+      "sha256": "f4090bac36cb27430a51f075f0f4e3a790702915cc1807fb81c143470455d6bb"
+    },
+    {
+      "format": "json",
+      "shard": 8,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00008.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00008.json",
+      "bytes": 218354002,
+      "sha256": "9e6b87be8b2d310d0401f99ddbe2d93167a617d59a66a13d13b1440f3466d563"
+    },
+    {
+      "format": "ndjson",
+      "shard": 8,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00008.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00008.ndjson",
+      "bytes": 218354000,
+      "sha256": "ac63026ff7185f6902c3b4378094dd99a7c307199723dddeca656d9987bdc9d7"
+    },
+    {
+      "format": "parquet",
+      "shard": 9,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00009.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00009.parquet",
+      "bytes": 8638591,
+      "sha256": "8379530bbec3ffc73d2d7769e4607f639103651032543e4b9505fa2d2061745b"
+    },
+    {
+      "format": "csv",
+      "shard": 9,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00009.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00009.csv",
+      "bytes": 79882033,
+      "sha256": "64dbc397070f7bc81248b81cec515bdffef5c8025ee356b7a7e8807151ab6e29"
+    },
+    {
+      "format": "json",
+      "shard": 9,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00009.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00009.json",
+      "bytes": 218354002,
+      "sha256": "7ad58178cddd6bc4a0bf47aa23cc4382a6b1fbb1fc91ce2649a0ad32bfd2252c"
+    },
+    {
+      "format": "ndjson",
+      "shard": 9,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00009.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00009.ndjson",
+      "bytes": 218354000,
+      "sha256": "ff0fdfbb6601006f9110b13070693ed78f4cd1d0afffbc0589597a78413cb591"
+    },
+    {
+      "format": "parquet",
+      "shard": 10,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00010.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00010.parquet",
+      "bytes": 8638330,
+      "sha256": "7c4eb969c5ccdcb6b40477b61e4d4a66e8845d5264c1c2d8497d75e306489f63"
+    },
+    {
+      "format": "csv",
+      "shard": 10,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00010.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00010.csv",
+      "bytes": 79882033,
+      "sha256": "f41b3f2743188aad818dbc4cec5f3e3cd5538cdb30436d03d291ee6730c3964b"
+    },
+    {
+      "format": "json",
+      "shard": 10,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00010.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00010.json",
+      "bytes": 218354002,
+      "sha256": "a717ba2ea1dbb2f170c72191498d53417706ed6a2b73d9c06130d1e56e132877"
+    },
+    {
+      "format": "ndjson",
+      "shard": 10,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00010.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00010.ndjson",
+      "bytes": 218354000,
+      "sha256": "2e3178c29850219e02d7952900c44a55abb2294bba74e1dc367917ebb78587b4"
+    },
+    {
+      "format": "parquet",
+      "shard": 11,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00011.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00011.parquet",
+      "bytes": 8638568,
+      "sha256": "7b3021ac32c3b3af39f70b05e2932baf1cfdfdc3102d15d6975f8a9fcfadc656"
+    },
+    {
+      "format": "csv",
+      "shard": 11,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00011.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00011.csv",
+      "bytes": 79882033,
+      "sha256": "1ad661c744429331c726f0312ee6fcc80374c5dbbf2fc549c37afd82d8e05d9d"
+    },
+    {
+      "format": "json",
+      "shard": 11,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00011.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00011.json",
+      "bytes": 218354002,
+      "sha256": "3c650f832b4db55940405c07eef812820535faf48e5ebf6eac12a4a3de8df060"
+    },
+    {
+      "format": "ndjson",
+      "shard": 11,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00011.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00011.ndjson",
+      "bytes": 218354000,
+      "sha256": "43bee80d70c6947daefbb96288026506b2362e6856570e4a53bbb433c2536414"
+    },
+    {
+      "format": "parquet",
+      "shard": 12,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00012.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00012.parquet",
+      "bytes": 8638334,
+      "sha256": "e8db96ade30b8ce2824d0f6371285b5e7b6937acf1a54a748cb99981ea075f51"
+    },
+    {
+      "format": "csv",
+      "shard": 12,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00012.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00012.csv",
+      "bytes": 79882033,
+      "sha256": "256c0a2d9470e21a4f2c55c83e1f3da0586783fe7eada86476cf6cb9807de044"
+    },
+    {
+      "format": "json",
+      "shard": 12,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00012.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00012.json",
+      "bytes": 218354002,
+      "sha256": "d13952f8216ad14631a50724f32ef0112722a7bf66bb54839b34d8ad388222bb"
+    },
+    {
+      "format": "ndjson",
+      "shard": 12,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00012.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00012.ndjson",
+      "bytes": 218354000,
+      "sha256": "9c5fa753c179dc3857bdcd14cd64f8cad79fe55fc366b2a0ab2494633e490d2f"
+    },
+    {
+      "format": "parquet",
+      "shard": 13,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00013.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00013.parquet",
+      "bytes": 8638566,
+      "sha256": "9e7f8bd2cf1e044df71877793d224fd2b543acf14034e51017a86754d1c9c270"
+    },
+    {
+      "format": "csv",
+      "shard": 13,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00013.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00013.csv",
+      "bytes": 79882033,
+      "sha256": "ab8dbece64373cbeb44dec934d53022db6281515f152792877ea1e063fc7c8a5"
+    },
+    {
+      "format": "json",
+      "shard": 13,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00013.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00013.json",
+      "bytes": 218354002,
+      "sha256": "bea4b10cea5cc23af08ef9334822641473960f66291b2443258ace9f473178ae"
+    },
+    {
+      "format": "ndjson",
+      "shard": 13,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00013.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00013.ndjson",
+      "bytes": 218354000,
+      "sha256": "f8909c3d132e042c63403438f9e05b9208cc2e49cad8a0d8ad3dd4bc8e984ae4"
+    },
+    {
+      "format": "parquet",
+      "shard": 14,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00014.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00014.parquet",
+      "bytes": 8638316,
+      "sha256": "d08a0a6f44d9ef2eea51fc35d5f23a23763c82d65d130eeaebdfa8de4fc6dc79"
+    },
+    {
+      "format": "csv",
+      "shard": 14,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00014.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00014.csv",
+      "bytes": 79882033,
+      "sha256": "9559b8135671debc172ac2dd68bf7c29d02f83e9b68a4d4804f21aa06ee5cfef"
+    },
+    {
+      "format": "json",
+      "shard": 14,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00014.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00014.json",
+      "bytes": 218354002,
+      "sha256": "640eeac894ecff03ed412b18dcc992396de6b7b517280c3f5b3e69782d96453f"
+    },
+    {
+      "format": "ndjson",
+      "shard": 14,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00014.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00014.ndjson",
+      "bytes": 218354000,
+      "sha256": "e4d9d6f107c1ac84093c556adef32f6c511dc1c2cbcf3633627cad608a28b1d9"
+    },
+    {
+      "format": "parquet",
+      "shard": 15,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00015.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00015.parquet",
+      "bytes": 8638584,
+      "sha256": "9afe1d246db7cbd4c6a4748f107dd59f7b6bc9662d970bdd7d23888b3ea5ee25"
+    },
+    {
+      "format": "csv",
+      "shard": 15,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00015.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00015.csv",
+      "bytes": 79882033,
+      "sha256": "8e1467396cab2321db2f32715ac06e469585f16e4df651915c06ecaa3f1057b5"
+    },
+    {
+      "format": "json",
+      "shard": 15,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00015.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00015.json",
+      "bytes": 218354002,
+      "sha256": "6c9ded6f65d796296bfa3c7761911cbf1f2131189913de167e399bf9c9071198"
+    },
+    {
+      "format": "ndjson",
+      "shard": 15,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00015.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00015.ndjson",
+      "bytes": 218354000,
+      "sha256": "4347b24668cfb0e1be923fa2da5c16851d725d9b23caf22d9cc623b4431138cc"
+    },
+    {
+      "format": "parquet",
+      "shard": 16,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00016.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00016.parquet",
+      "bytes": 8638296,
+      "sha256": "d347ca243de626cac14cf97935e67a96171895d83b027bdf00238c046f9d6db6"
+    },
+    {
+      "format": "csv",
+      "shard": 16,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00016.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00016.csv",
+      "bytes": 79882033,
+      "sha256": "a82675b852b11adc6fdc7195137bb3ad28e3cef04b69418d69c9bf9fd59799df"
+    },
+    {
+      "format": "json",
+      "shard": 16,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00016.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00016.json",
+      "bytes": 218354002,
+      "sha256": "05a0c6a69647a77c6ab2b607f9c4b5fcc4de15e3f1bfab89d901f379e7141711"
+    },
+    {
+      "format": "ndjson",
+      "shard": 16,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00016.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00016.ndjson",
+      "bytes": 218354000,
+      "sha256": "2d9cbb69aa94b32e4402d431eac35b9a8865d8d1da71375584ec5caa17a1f650"
+    },
+    {
+      "format": "parquet",
+      "shard": 17,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00017.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00017.parquet",
+      "bytes": 8638590,
+      "sha256": "5551f3aa02cc1777e1aef5b57a7e2607cf467cf498fd0090196a70f221d64caf"
+    },
+    {
+      "format": "csv",
+      "shard": 17,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00017.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00017.csv",
+      "bytes": 79882033,
+      "sha256": "c41ea966930f98b0251bb35fcdbe343c03e982e5725166d3d85bb74e0fb0340a"
+    },
+    {
+      "format": "json",
+      "shard": 17,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00017.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00017.json",
+      "bytes": 218354002,
+      "sha256": "2e9880c7e2ad64da48068138ae2fde16662bc6ff0ac4bee4599a69dea379daa0"
+    },
+    {
+      "format": "ndjson",
+      "shard": 17,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00017.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00017.ndjson",
+      "bytes": 218354000,
+      "sha256": "5358c18a795e6596ac3261b304965e7cd303dabada50cd02863063af773e7db8"
+    },
+    {
+      "format": "parquet",
+      "shard": 18,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00018.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00018.parquet",
+      "bytes": 8639340,
+      "sha256": "1630b123ee9d43f03c9b195cf12a5899d3d7dca64164af9ea2649076113c2447"
+    },
+    {
+      "format": "csv",
+      "shard": 18,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00018.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00018.csv",
+      "bytes": 79882033,
+      "sha256": "a55e4b25d120decf9c1d5bb0a27311710dad698cefe842766c708188fa8d97bc"
+    },
+    {
+      "format": "json",
+      "shard": 18,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00018.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00018.json",
+      "bytes": 218354002,
+      "sha256": "bbd96d7cb2cb5d71dfc4a27d5814c8bf745b21eb22a1deb3456e498d6ffd54ce"
+    },
+    {
+      "format": "ndjson",
+      "shard": 18,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00018.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00018.ndjson",
+      "bytes": 218354000,
+      "sha256": "39b576b7191e0de9f781a31797b6349e57e34d902f13bbee4784f25fdbbca380"
+    },
+    {
+      "format": "parquet",
+      "shard": 19,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00019.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00019.parquet",
+      "bytes": 8638587,
+      "sha256": "86ec648530d873c632a9c2b5f4baa22a94e2f1d0242aa46198563f0174fe8361"
+    },
+    {
+      "format": "csv",
+      "shard": 19,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00019.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00019.csv",
+      "bytes": 79882033,
+      "sha256": "c0bbbeb8e17912cca09bcbf40f9276019dbead6c30efda8e83f54aa533548942"
+    },
+    {
+      "format": "json",
+      "shard": 19,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00019.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00019.json",
+      "bytes": 218354002,
+      "sha256": "ef7e251e74034e3597ffa944e5b67f7cd0e1e4346e828817bd114aa4891dfecd"
+    },
+    {
+      "format": "ndjson",
+      "shard": 19,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00019.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00019.ndjson",
+      "bytes": 218354000,
+      "sha256": "b3e7b618eca26b8b12095489c993633ea095b35fa5ee91ee3ad165029a39fc50"
+    },
+    {
+      "format": "parquet",
+      "shard": 20,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00020.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00020.parquet",
+      "bytes": 8638271,
+      "sha256": "95f8daad0525a8250d13a997f8d2c537fe2da38ef567a0d002bac09e5a18780b"
+    },
+    {
+      "format": "csv",
+      "shard": 20,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00020.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00020.csv",
+      "bytes": 79882033,
+      "sha256": "ed30c4fb4761809fd2948a777516cd3caae2b9d945cb97c376d85ef81cd172c7"
+    },
+    {
+      "format": "json",
+      "shard": 20,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00020.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00020.json",
+      "bytes": 218354002,
+      "sha256": "50fc36415b4928e0f27405edfc0a767b7b77ccf9de8b6368dca2d58777cf9327"
+    },
+    {
+      "format": "ndjson",
+      "shard": 20,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00020.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00020.ndjson",
+      "bytes": 218354000,
+      "sha256": "ac7324185b4c15d2577770444f1fce61a797fe1a7efe2e6c097da611da958bb8"
+    },
+    {
+      "format": "parquet",
+      "shard": 21,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00021.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00021.parquet",
+      "bytes": 8638547,
+      "sha256": "a98cff388274886c2e30c991a3d988c8acdc73f221b6deb034616f4bc4aec3bd"
+    },
+    {
+      "format": "csv",
+      "shard": 21,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00021.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00021.csv",
+      "bytes": 79882033,
+      "sha256": "70d1bfe7992e79b4b068c8af8cbd53f639bdf90c54c1047d6add32fed73fc322"
+    },
+    {
+      "format": "json",
+      "shard": 21,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00021.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00021.json",
+      "bytes": 218354002,
+      "sha256": "a28a64d6fb494b690fce83803036e24e9ece7188c08c18fd55436be8417c36b6"
+    },
+    {
+      "format": "ndjson",
+      "shard": 21,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00021.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00021.ndjson",
+      "bytes": 218354000,
+      "sha256": "24b00f0582d78bc88467065cfa61cbeae25a5c3984f3534bd139482fd20c735a"
+    },
+    {
+      "format": "parquet",
+      "shard": 22,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00022.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00022.parquet",
+      "bytes": 8638270,
+      "sha256": "937eefc6e5e0ceaded19ef00dc3663f1d563ea4413ac11f9ad77ea3a181ef1da"
+    },
+    {
+      "format": "csv",
+      "shard": 22,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00022.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00022.csv",
+      "bytes": 79882033,
+      "sha256": "86a06bf0c9dc52c3fb1d9c0dd32a5616c92203e3d424434579267ce0fe656571"
+    },
+    {
+      "format": "json",
+      "shard": 22,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00022.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00022.json",
+      "bytes": 218354002,
+      "sha256": "759809c53e8ceda7cf38eb30e449f41faf4b4ed930b39aea0423ce7e903c49d2"
+    },
+    {
+      "format": "ndjson",
+      "shard": 22,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00022.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00022.ndjson",
+      "bytes": 218354000,
+      "sha256": "bb25732e00799a1721712634ce9c0ac9181e16d20833934cc1767d21cc81a16a"
+    },
+    {
+      "format": "parquet",
+      "shard": 23,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00023.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00023.parquet",
+      "bytes": 8638571,
+      "sha256": "b593874ea377a6a10cb56002d53bddf6b832fc11cc81025b21bc578a77c3b242"
+    },
+    {
+      "format": "csv",
+      "shard": 23,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00023.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00023.csv",
+      "bytes": 79882033,
+      "sha256": "5db89c7d84776ced0c4392c781cec0f7b5c84bfcac4c021d4c386a32eafd7d09"
+    },
+    {
+      "format": "json",
+      "shard": 23,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00023.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00023.json",
+      "bytes": 218354002,
+      "sha256": "43f68a7b2f9cd41ef2dd208e073ef8f3465fff536693745648a97758a849b302"
+    },
+    {
+      "format": "ndjson",
+      "shard": 23,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00023.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00023.ndjson",
+      "bytes": 218354000,
+      "sha256": "9360b8b8d7b089cfeecad61c6b729a98749d81155af801ee774b21d903648497"
+    },
+    {
+      "format": "parquet",
+      "shard": 24,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00024.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00024.parquet",
+      "bytes": 8638826,
+      "sha256": "eaba2393b69f6f7e253f50a5695822545ac9ed872ee2369a66418158ff2011f5"
+    },
+    {
+      "format": "csv",
+      "shard": 24,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00024.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00024.csv",
+      "bytes": 79882033,
+      "sha256": "8f9f1c89ac8086dda39545d6377532a2a8261483d9838952a96598605051fc8d"
+    },
+    {
+      "format": "json",
+      "shard": 24,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00024.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00024.json",
+      "bytes": 218354002,
+      "sha256": "253d694e8e55cc720b08ac8f438a666d5626306ed359d678d3ba87ffa642f088"
+    },
+    {
+      "format": "ndjson",
+      "shard": 24,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00024.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00024.ndjson",
+      "bytes": 218354000,
+      "sha256": "aa69e318a8973cfd9040d4f9d584bd693f06b6dd156a554bab82a83ff7255bf1"
+    },
+    {
+      "format": "parquet",
+      "shard": 25,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00025.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00025.parquet",
+      "bytes": 8639098,
+      "sha256": "137a06765320febebb91b4da197876cfbec72c9abc0bdb02c3e6ff7bb713a228"
+    },
+    {
+      "format": "csv",
+      "shard": 25,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00025.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00025.csv",
+      "bytes": 79882033,
+      "sha256": "9896c87d89cdf5dd167953b90810ae438521f53be709842c007f4e366cc2901e"
+    },
+    {
+      "format": "json",
+      "shard": 25,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00025.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00025.json",
+      "bytes": 218354002,
+      "sha256": "a349bee94c376c3b474a6cd367f78ee393a99f7d9e797a9f2480696bc9f22a68"
+    },
+    {
+      "format": "ndjson",
+      "shard": 25,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00025.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00025.ndjson",
+      "bytes": 218354000,
+      "sha256": "351e132a52d3b6dd97a2ea32d4db67cb8c0e6466df670584ef8fdfeff1dbc73c"
+    },
+    {
+      "format": "parquet",
+      "shard": 26,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00026.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00026.parquet",
+      "bytes": 8638294,
+      "sha256": "2052869e696016154ac0c47db41904f73dcf0279cd7341324b099aa388014849"
+    },
+    {
+      "format": "csv",
+      "shard": 26,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00026.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00026.csv",
+      "bytes": 79882033,
+      "sha256": "f67fb4929ffbf7bf98bbbc3929db9ca642fa4fef0b7a309fe7575683965c4124"
+    },
+    {
+      "format": "json",
+      "shard": 26,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00026.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00026.json",
+      "bytes": 218354002,
+      "sha256": "23ee77fbc92304e69f71a7a88910d2d44931f5bfb387f3f3fe852a29ef1a38c5"
+    },
+    {
+      "format": "ndjson",
+      "shard": 26,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00026.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00026.ndjson",
+      "bytes": 218354000,
+      "sha256": "24a2f03556c2f607d55e3dc44ab33801dbadf5b80953ffa74450ffeebf5102af"
+    },
+    {
+      "format": "parquet",
+      "shard": 27,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00027.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00027.parquet",
+      "bytes": 8638567,
+      "sha256": "8818d15684233eddb4feff8f3b74cc4b86c8fcd3ac25a41f880ed96edbaf7219"
+    },
+    {
+      "format": "csv",
+      "shard": 27,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00027.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00027.csv",
+      "bytes": 79882033,
+      "sha256": "e9e163843ea83ce530a2a2dd0bea4c8873919e57825a8159ee6c98db5d70a3ca"
+    },
+    {
+      "format": "json",
+      "shard": 27,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00027.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00027.json",
+      "bytes": 218354002,
+      "sha256": "0b996e2ddb18910964480630228f2e409c0abcd9245e7b7a0c6198ddf90d6039"
+    },
+    {
+      "format": "ndjson",
+      "shard": 27,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00027.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00027.ndjson",
+      "bytes": 218354000,
+      "sha256": "923331f5fabb736f13ae9d1fae06b87599fe09bd5bf45dd12d0fe5ecf4048e0c"
+    },
+    {
+      "format": "parquet",
+      "shard": 28,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00028.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00028.parquet",
+      "bytes": 8638265,
+      "sha256": "9147348707e85d8c62ee10c67ace4a099e62a64152d92b68827fcbaae884c285"
+    },
+    {
+      "format": "csv",
+      "shard": 28,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00028.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00028.csv",
+      "bytes": 79882033,
+      "sha256": "28ce78330636490f83f21fcc12f5691ffab70fd09238e9fb281ec9f39c2c2303"
+    },
+    {
+      "format": "json",
+      "shard": 28,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00028.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00028.json",
+      "bytes": 218354002,
+      "sha256": "1958511f5a47c35d94681793edb3ec8bd3e032b50b2255acfb4871b621ec9663"
+    },
+    {
+      "format": "ndjson",
+      "shard": 28,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00028.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00028.ndjson",
+      "bytes": 218354000,
+      "sha256": "fd948a7706c123bb193891f283629bb73a7d2961a17ac83fdfac004d733c284e"
+    },
+    {
+      "format": "parquet",
+      "shard": 29,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00029.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00029.parquet",
+      "bytes": 8638564,
+      "sha256": "339b02db63cbcddce05f5d6ee29ec0a0080424a5c958e387cc95e24d848d3149"
+    },
+    {
+      "format": "csv",
+      "shard": 29,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00029.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00029.csv",
+      "bytes": 79882033,
+      "sha256": "d58bf923817d29b509edb20b3306a39dc2d1d3574409477bf35ba941a355a17f"
+    },
+    {
+      "format": "json",
+      "shard": 29,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00029.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00029.json",
+      "bytes": 218354002,
+      "sha256": "227079e34aad1661fba8f243c3dede7b5754614320331a6fefb455381c4bccf9"
+    },
+    {
+      "format": "ndjson",
+      "shard": 29,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00029.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00029.ndjson",
+      "bytes": 218354000,
+      "sha256": "0ede81907d45d9778f79718f30a2d392503b5d3d09963a9ecb3da0cc73abfc58"
+    },
+    {
+      "format": "parquet",
+      "shard": 30,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00030.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00030.parquet",
+      "bytes": 8638310,
+      "sha256": "e775ba1d1c35d3bc5a4d5c9ea01cf6a09b6d2603a74f9faf4af437bbf4452bb9"
+    },
+    {
+      "format": "csv",
+      "shard": 30,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00030.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00030.csv",
+      "bytes": 79882033,
+      "sha256": "c2c34113f7adc7c643473467dea6c630f0624a2d45d6bdaefc7f729f1a0fb07b"
+    },
+    {
+      "format": "json",
+      "shard": 30,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00030.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00030.json",
+      "bytes": 218354002,
+      "sha256": "04752f711a5cdafec25784a1b793ecb4028e2aed73ea4be5497875f6807bb486"
+    },
+    {
+      "format": "ndjson",
+      "shard": 30,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00030.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00030.ndjson",
+      "bytes": 218354000,
+      "sha256": "bc3d56814947833c94539937e31758fb1856ecbead026d3825148c9305d3c436"
+    },
+    {
+      "format": "parquet",
+      "shard": 31,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00031.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00031.parquet",
+      "bytes": 8638581,
+      "sha256": "74dcec1396756223b92a9b42d93d37f38b2e541091ccabfd202e7e27686f3d0a"
+    },
+    {
+      "format": "csv",
+      "shard": 31,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00031.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00031.csv",
+      "bytes": 79882033,
+      "sha256": "a26a3b9309d4157e09aee0425b150e5dc00999f083161ac01e03efa1cba1f440"
+    },
+    {
+      "format": "json",
+      "shard": 31,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00031.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00031.json",
+      "bytes": 218354002,
+      "sha256": "6dd829c7b641fdc81bb548db4d9a30d2a1d6c3de31ee2623249c58f45a109720"
+    },
+    {
+      "format": "ndjson",
+      "shard": 31,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00031.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00031.ndjson",
+      "bytes": 218354000,
+      "sha256": "32e354ec4e5c89a366e8b2284651388cf7fac0ce1b349f9165d9ca3cd0519518"
+    },
+    {
+      "format": "parquet",
+      "shard": 32,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00032.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00032.parquet",
+      "bytes": 8638310,
+      "sha256": "f8a9a722719ed7a1ae94c0295c763be97249b008b0956c81bc7f469fab421b84"
+    },
+    {
+      "format": "csv",
+      "shard": 32,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00032.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00032.csv",
+      "bytes": 79882033,
+      "sha256": "ab969c99eec44defeb7ebe756c7df04dda208f4c7631a3ae9c004b71bcd01e79"
+    },
+    {
+      "format": "json",
+      "shard": 32,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00032.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00032.json",
+      "bytes": 218354002,
+      "sha256": "35329f257d27c0bf1fbf336ed473d79e920bd6d9415089734890d9e76c333fd5"
+    },
+    {
+      "format": "ndjson",
+      "shard": 32,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00032.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00032.ndjson",
+      "bytes": 218354000,
+      "sha256": "680a658ddfef8113157087e74e0bf46dbce080032ea275cf3b075a20e8188272"
+    },
+    {
+      "format": "parquet",
+      "shard": 33,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00033.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00033.parquet",
+      "bytes": 8638590,
+      "sha256": "08987cd4c9ae0cfd2ccac7fe0c312ecf886b60de24b589f05a4be96b1749911f"
+    },
+    {
+      "format": "csv",
+      "shard": 33,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00033.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00033.csv",
+      "bytes": 79882033,
+      "sha256": "f433f1031b74271ccba2678b73029222cbc056af71e17adacdc7933949171317"
+    },
+    {
+      "format": "json",
+      "shard": 33,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00033.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00033.json",
+      "bytes": 218354002,
+      "sha256": "3e5fc649de131e6fa52da2d22c254891cd295313187db6781073e428568c7087"
+    },
+    {
+      "format": "ndjson",
+      "shard": 33,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00033.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00033.ndjson",
+      "bytes": 218354000,
+      "sha256": "286072d6a329d05ed50b112eb96a5a3a2d0b50331bd47001bf7752f5f34df3ff"
+    },
+    {
+      "format": "parquet",
+      "shard": 34,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00034.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00034.parquet",
+      "bytes": 8638265,
+      "sha256": "befd46b58a8292f4b97292db45ead412dfa29d5f5a78375659d2f3f6503dd6cc"
+    },
+    {
+      "format": "csv",
+      "shard": 34,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00034.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00034.csv",
+      "bytes": 79882033,
+      "sha256": "127cdcf18bbde8fac4b0808f1bd55f26da779fe250569f1d3cd80b1d823aff2f"
+    },
+    {
+      "format": "json",
+      "shard": 34,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00034.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00034.json",
+      "bytes": 218354002,
+      "sha256": "c9b4da918aa5c411cd2b3699d2ed479763d7944649627edfec01b4ed1ade21d8"
+    },
+    {
+      "format": "ndjson",
+      "shard": 34,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00034.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00034.ndjson",
+      "bytes": 218354000,
+      "sha256": "1ca11bd2bbce7392d1a4f8d8879a01d70be67bce97a6a6a2ac24b0f483e56245"
+    },
+    {
+      "format": "parquet",
+      "shard": 35,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00035.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00035.parquet",
+      "bytes": 8638509,
+      "sha256": "65d155260ec7de5905bda539a50eb0358b32aa221731b2e15a1eae37cdb9c07e"
+    },
+    {
+      "format": "csv",
+      "shard": 35,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00035.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00035.csv",
+      "bytes": 79882033,
+      "sha256": "e6625cd081a280bab5e0cd4bc08fd4fbbee243273242004f0da0a4c7eaf498a5"
+    },
+    {
+      "format": "json",
+      "shard": 35,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00035.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00035.json",
+      "bytes": 218354002,
+      "sha256": "ca48ee4c19fbe558377102567928e3b2e6cdeee3b0e7b04c2966f2f635a8dcee"
+    },
+    {
+      "format": "ndjson",
+      "shard": 35,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00035.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00035.ndjson",
+      "bytes": 218354000,
+      "sha256": "505566e4ea507440192654464bbb7a01c312daaa226efc26b2c50edb16450005"
+    },
+    {
+      "format": "parquet",
+      "shard": 36,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00036.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00036.parquet",
+      "bytes": 8638775,
+      "sha256": "03817ce742695ca99c58e4ae78bb544e56ca7b4807d89f8c93863d919e72faae"
+    },
+    {
+      "format": "csv",
+      "shard": 36,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00036.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00036.csv",
+      "bytes": 79882033,
+      "sha256": "5574a86f01b18f9cd3c0d1dea614b5c46a1f645e978fca24ea5a7b173605cb7f"
+    },
+    {
+      "format": "json",
+      "shard": 36,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00036.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00036.json",
+      "bytes": 218354002,
+      "sha256": "8617711e8f5ff8944587e9f6b7533b2715e0e041bd07bd04d3243bfe1fbe77e0"
+    },
+    {
+      "format": "ndjson",
+      "shard": 36,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00036.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00036.ndjson",
+      "bytes": 218354000,
+      "sha256": "a992011dbc2db53bb5ac17c7b05f7bce8404da969851311fe0d506a06830b78e"
+    },
+    {
+      "format": "parquet",
+      "shard": 37,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00037.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00037.parquet",
+      "bytes": 8639043,
+      "sha256": "31a29e209071f8cc155fa9ceda23a9d852ff337f061a6c3ae388519336404988"
+    },
+    {
+      "format": "csv",
+      "shard": 37,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00037.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00037.csv",
+      "bytes": 79882033,
+      "sha256": "b360e7363b020b403d2b689bd13534fef295b0d8a658ddb5aebc5c79d24ab4c1"
+    },
+    {
+      "format": "json",
+      "shard": 37,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00037.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00037.json",
+      "bytes": 218354002,
+      "sha256": "ad20998e906899065e9ba16176385fa9ed59ef72fc8aec3bf08f6f57e27c7d35"
+    },
+    {
+      "format": "ndjson",
+      "shard": 37,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00037.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00037.ndjson",
+      "bytes": 218354000,
+      "sha256": "bbf95343953914e220a2f9aa4cc53701c74cb26212450e368089ba646b696aa9"
+    },
+    {
+      "format": "parquet",
+      "shard": 38,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00038.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00038.parquet",
+      "bytes": 8638774,
+      "sha256": "627f1c5d3127f73aa70012562472e5e761674341d9cd909e6f187ba5a22320b3"
+    },
+    {
+      "format": "csv",
+      "shard": 38,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00038.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00038.csv",
+      "bytes": 79882033,
+      "sha256": "17dc447d94ab676411d9d44bc0a3193c37d14f92a8493bb02150807c0c9fd6b6"
+    },
+    {
+      "format": "json",
+      "shard": 38,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00038.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00038.json",
+      "bytes": 218354002,
+      "sha256": "de8bd8a2b2c8282cac08d37f6f2f2f692b81f9481aa6b166a2ef2de4227db953"
+    },
+    {
+      "format": "ndjson",
+      "shard": 38,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00038.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00038.ndjson",
+      "bytes": 218354000,
+      "sha256": "811631f7ea4e97b35c14ce4f587f3afa632401cd658232a72fa8c6ffb3250dbe"
+    },
+    {
+      "format": "parquet",
+      "shard": 39,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00039.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00039.parquet",
+      "bytes": 8639051,
+      "sha256": "823beccd7a4b5438ba0242085a0f52904252b5b4fcd5cce4720b07f1323b5441"
+    },
+    {
+      "format": "csv",
+      "shard": 39,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00039.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00039.csv",
+      "bytes": 79882033,
+      "sha256": "53887445bb6c7febed6315bf0c45af3b7a6928460c9ba15bfdbe45f6b356e41a"
+    },
+    {
+      "format": "json",
+      "shard": 39,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00039.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00039.json",
+      "bytes": 218354002,
+      "sha256": "1cfd62dfeb3aed0c10468e4063626d2670c634d4926db646821b4cc210071356"
+    },
+    {
+      "format": "ndjson",
+      "shard": 39,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00039.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00039.ndjson",
+      "bytes": 218354000,
+      "sha256": "f019c4b3a0852f23e57dd9045386bd046b8c381e12545d06766f5e26442fe17d"
+    },
+    {
+      "format": "parquet",
+      "shard": 40,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00040.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00040.parquet",
+      "bytes": 8638268,
+      "sha256": "89fff3d2d97b79c854148976f38f621dfac6978235952c476a94f335eb5987f1"
+    },
+    {
+      "format": "csv",
+      "shard": 40,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00040.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00040.csv",
+      "bytes": 79882033,
+      "sha256": "521c6000defc7c350a68f2ef15900cc93a4ef34338202c1cea85e07d8009d185"
+    },
+    {
+      "format": "json",
+      "shard": 40,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00040.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00040.json",
+      "bytes": 218354002,
+      "sha256": "ea0b11f81e5577df525bf74efae4d5c4200b9218823ae485b66b8903241e4504"
+    },
+    {
+      "format": "ndjson",
+      "shard": 40,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00040.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00040.ndjson",
+      "bytes": 218354000,
+      "sha256": "e4ebdd960e55b588bdc7b9e934db970211e3acf82fb4be8fb0ef81fcdc31f06b"
+    },
+    {
+      "format": "parquet",
+      "shard": 41,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00041.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00041.parquet",
+      "bytes": 8638546,
+      "sha256": "4b92720a051f9ec73d767a080d9f8e43cac3eb183fab09abe4de26c1e38e3894"
+    },
+    {
+      "format": "csv",
+      "shard": 41,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00041.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00041.csv",
+      "bytes": 79882033,
+      "sha256": "3b634f05f681af8e13296e6198716063e095b832c54f8a67535bd98bfa59429e"
+    },
+    {
+      "format": "json",
+      "shard": 41,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00041.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00041.json",
+      "bytes": 218354002,
+      "sha256": "bac90c9fc3babb185339e7572ad8f52f0e022aff69c292097095fb130259ead1"
+    },
+    {
+      "format": "ndjson",
+      "shard": 41,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00041.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00041.ndjson",
+      "bytes": 218354000,
+      "sha256": "51e06c302f6a65f866cd0c85bd3e3658615f9796a7247e4d016d05148b39d4e6"
+    },
+    {
+      "format": "parquet",
+      "shard": 42,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00042.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00042.parquet",
+      "bytes": 8638311,
+      "sha256": "a21015a4c27cb3eab19d1d060358f848fcfdb6f546a06b4e5f1adef8c06770df"
+    },
+    {
+      "format": "csv",
+      "shard": 42,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00042.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00042.csv",
+      "bytes": 79882033,
+      "sha256": "c64616dd6d1910d8ab28cb171b028d258bc2f45773ae37a68d3b9ebaf016a20d"
+    },
+    {
+      "format": "json",
+      "shard": 42,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00042.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00042.json",
+      "bytes": 218354002,
+      "sha256": "3d917bb142b0eed87529b11f8334d29d659df6abee4d5a873695b75f7a24500d"
+    },
+    {
+      "format": "ndjson",
+      "shard": 42,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00042.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00042.ndjson",
+      "bytes": 218354000,
+      "sha256": "c121ea607d4384217af31637480cd56adf31e111fc3443865a4863b332d958f4"
+    },
+    {
+      "format": "parquet",
+      "shard": 43,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00043.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00043.parquet",
+      "bytes": 8638575,
+      "sha256": "f6b77879746e5cbe8989e444a2e997636d6abd7a92e96c9d3959fdde4bf3c03e"
+    },
+    {
+      "format": "csv",
+      "shard": 43,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00043.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00043.csv",
+      "bytes": 79882033,
+      "sha256": "a000c4c6978330b49a6a7be4ba0cedd20f7f7a048a1aa53f22a756366f128cd8"
+    },
+    {
+      "format": "json",
+      "shard": 43,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00043.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00043.json",
+      "bytes": 218354002,
+      "sha256": "6e7e20800c24214ccee372e0c617ff328e58b62f935a2cdd3f7e22154846e7a6"
+    },
+    {
+      "format": "ndjson",
+      "shard": 43,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00043.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00043.ndjson",
+      "bytes": 218354000,
+      "sha256": "5e2bfd2046ebf358ff7281e8194ba9275d924b3569244a79b3caa3852f0ccd5f"
+    },
+    {
+      "format": "parquet",
+      "shard": 44,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00044.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00044.parquet",
+      "bytes": 8638297,
+      "sha256": "3e3747eca4a6bbce62283b221a85828f5bfab6e5979870216752dac1627f533c"
+    },
+    {
+      "format": "csv",
+      "shard": 44,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00044.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00044.csv",
+      "bytes": 79882033,
+      "sha256": "659971115a8b7bc96717068de2a4f78fc3bdb69f3a2de9c3a275e76b1c0e1c57"
+    },
+    {
+      "format": "json",
+      "shard": 44,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00044.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00044.json",
+      "bytes": 218354002,
+      "sha256": "a5dc8150601a67eef67b441bbdb5cc9fd8f88cda37c39cea333d6b8dbdfc8179"
+    },
+    {
+      "format": "ndjson",
+      "shard": 44,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00044.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00044.ndjson",
+      "bytes": 218354000,
+      "sha256": "45ada202d5f1be1bfc9d6b13218196ae8dced9c1284065d05e007d8d67c39ffa"
+    },
+    {
+      "format": "parquet",
+      "shard": 45,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00045.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00045.parquet",
+      "bytes": 8638562,
+      "sha256": "b629cd067a8b4b2fe40f4762a5cd2f84cfe7cef6cbcf9b7a8d1652c1ed3adf30"
+    },
+    {
+      "format": "csv",
+      "shard": 45,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00045.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00045.csv",
+      "bytes": 79882033,
+      "sha256": "f1545c6f76307741dec7ef78cb65a3cf2e464188ef759a82a2a05b1d50ecae41"
+    },
+    {
+      "format": "json",
+      "shard": 45,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00045.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00045.json",
+      "bytes": 218354002,
+      "sha256": "2144555836aec7d5ef4599c38298d0ee891ac36fb0040a08552fa6036fac4588"
+    },
+    {
+      "format": "ndjson",
+      "shard": 45,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00045.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00045.ndjson",
+      "bytes": 218354000,
+      "sha256": "9d4d0f81de6ed617569464a32094f9722c289ac3c6c5e3af1327521e4f20de55"
+    },
+    {
+      "format": "parquet",
+      "shard": 46,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00046.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00046.parquet",
+      "bytes": 8638316,
+      "sha256": "004f259c01dac63e1599dcaf16db9f72ac77cdc755c49fa0c410485d488b9495"
+    },
+    {
+      "format": "csv",
+      "shard": 46,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00046.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00046.csv",
+      "bytes": 79882033,
+      "sha256": "53f4fe2462d55d6c9d9a04dfcecd9e73affa637bbe39eb9d2db79eb526de6b3d"
+    },
+    {
+      "format": "json",
+      "shard": 46,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00046.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00046.json",
+      "bytes": 218354002,
+      "sha256": "8cccb5a2d74b04db3a195e80325b039cc65770afa04bc6fc5261d9efbc4c952c"
+    },
+    {
+      "format": "ndjson",
+      "shard": 46,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00046.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00046.ndjson",
+      "bytes": 218354000,
+      "sha256": "1bbad386c00aab3f13882816788aabb307363de0cceb3bdb5c5a1134e5f9fc93"
+    },
+    {
+      "format": "parquet",
+      "shard": 47,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00047.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00047.parquet",
+      "bytes": 8638541,
+      "sha256": "d17362226016200d824d70e40e57cf7017bb4ca9dd506ffe7e88f977e939b8ac"
+    },
+    {
+      "format": "csv",
+      "shard": 47,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00047.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00047.csv",
+      "bytes": 79882033,
+      "sha256": "969fe86b9d41c7fa93e77ca09d289059623785c4924d9918fd04d15d19a2808b"
+    },
+    {
+      "format": "json",
+      "shard": 47,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00047.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00047.json",
+      "bytes": 218354002,
+      "sha256": "649d5af9210ca8fca055cba45ce92034c9f1aa1acb2c3807bde796bb0f1c6cda"
+    },
+    {
+      "format": "ndjson",
+      "shard": 47,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00047.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00047.ndjson",
+      "bytes": 218354000,
+      "sha256": "544308e20cb16e10c2bf016e9e055bd6e002a80844971aa8f3fa3dae65d5ed8e"
+    },
+    {
+      "format": "parquet",
+      "shard": 48,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00048.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00048.parquet",
+      "bytes": 8638313,
+      "sha256": "0dc4058c09fb9a664da7f4dd148d7bff8d21fba55a0cff47d8481f39e808f908"
+    },
+    {
+      "format": "csv",
+      "shard": 48,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00048.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00048.csv",
+      "bytes": 79882033,
+      "sha256": "b462d108ee3c3e1c29ce80be094d198a793afc3294a184e24acb93263fdbf5ea"
+    },
+    {
+      "format": "json",
+      "shard": 48,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00048.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00048.json",
+      "bytes": 218354002,
+      "sha256": "57e226b03565da93eeba71b7fd53a21273e9cc8f352d868303ccfb65576cc806"
+    },
+    {
+      "format": "ndjson",
+      "shard": 48,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00048.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00048.ndjson",
+      "bytes": 218354000,
+      "sha256": "972f320009b8b3101e363bea5ba5d2b34c70067e195e87996a78ee694f5493d7"
+    },
+    {
+      "format": "parquet",
+      "shard": 49,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/parquet/part-00049.parquet",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/parquet/part-00049.parquet",
+      "bytes": 8638543,
+      "sha256": "bd83da4b201b0b64e7c4170189ff74a9c9b29ddbdafe9170fc7a60eba149db41"
+    },
+    {
+      "format": "csv",
+      "shard": 49,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/csv/part-00049.csv",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/csv/part-00049.csv",
+      "bytes": 79882033,
+      "sha256": "0e599a43961b5f661f869ba0fd9d6163b9a2248b51d9f43ec1193b033f3f70ec"
+    },
+    {
+      "format": "json",
+      "shard": 49,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/json/part-00049.json",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/json/part-00049.json",
+      "bytes": 218354002,
+      "sha256": "f04075b692ab52afc9620f4e07ab4619e14778f00670f7e2e9215536adaab5f1"
+    },
+    {
+      "format": "ndjson",
+      "shard": 49,
+      "rows": 2000000,
+      "local": "/workspace/fssql-data/wide-100m-v1/ndjson/part-00049.ndjson",
+      "s3": "s3://fssql-agent-test-cloud/wide-100m-v1/ndjson/part-00049.ndjson",
+      "bytes": 218354000,
+      "sha256": "deabcec818316103eab7b94bbf30df3f00b8c16f11fa395717c1bb14fec9eb5c"
+    }
+  ]
+}
