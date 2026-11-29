@@ -264,7 +264,7 @@ func queryValuesWithColumns(ctx context.Context, db *sql.DB, sqlText string) ([]
 	if err != nil {
 		return nil, 0, err
 	}
-	var values []string
+	values := make([]string, 0)
 	for rows.Next() {
 		dest := make([]any, len(columns))
 		ptrs := make([]any, len(columns))
@@ -299,7 +299,7 @@ func TestDuckDBDeepDifferential(t *testing.T) {
 	}
 	registry := loadDeviationRegistry(t)
 	resetDiffEvidence(t)
-	cases := deepSQLCases()
+	cases := append(deepSQLCases(), expressionJoinSQLCases()...)
 	request := duckDBRequest{Queries: make([]string, len(cases)), Threads: 1}
 	for i := range cases {
 		request.Queries[i] = strings.ReplaceAll(cases[i].sql, "{batch}", unionFixtureSQL(batchFixtureRows))

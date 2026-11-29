@@ -233,6 +233,11 @@ func (p *QueryPlanner) planJoin(ctx context.Context, relation *binder.BoundRelat
 	if !general && relation.Condition != nil {
 		_, err := ExtractHashJoinKeys(relation.Condition, len(relation.Children[0].Columns), len(relation.Children[1].Columns))
 		general = err != nil
+		if general {
+			if plan, ok, err := p.planExpressionJoin(ctx, relation); err != nil || ok {
+				return plan, err
+			}
+		}
 	}
 	if general {
 		return p.planDomainJoin(ctx, relation, &LogicalPlan{Kind: LogicalOneRow}, nil)

@@ -24,7 +24,7 @@ func (o *Optimizer) Optimize(ctx context.Context, logical *planner.LogicalPlan) 
 	if err := logical.Validate(); err != nil {
 		return nil, err
 	}
-	copyPlan := cloneLogical(logical)
+	copyPlan := pushJoinFilters(cloneLogical(logical))
 	copyPlan, err := o.reorderJoins(ctx, copyPlan)
 	if err != nil {
 		return nil, err
@@ -100,16 +100,25 @@ func (o *Optimizer) markRequiredScanColumns(node *planner.LogicalPlan, needed ma
 		case planner.LogicalFilter:
 			collectBoundColumnIndexes(node.Predicate, needed)
 		case planner.LogicalProject:
-			columns, ok := projectionColumns(node.Projection)
-			if !ok || len(node.Children) != 1 {
+			if len(node.Children) != 1 {
 				return
 			}
 			mapped := make(map[int]struct{}, len(needed))
 			for index := range needed {
-				if index < 0 || index >= len(columns) {
+				if index < 0 || index >= len(node.Projection) {
 					return
 				}
-				mapped[columns[index]] = struct{}{}
+				collectBoundColumnIndexes(node.Projection[index], mapped)
+			}
+			for _, expr := range node.Projection {
+				if !plainProjectExpression(expr) {
+					return
+				}
+				// Computed outputs are still evaluated even when unused. Keep
+				// their inputs so pruning cannot hide arithmetic/cast errors.
+				if expr.Kind != binder.BoundColumn {
+					collectBoundColumnIndexes(expr, mapped)
+				}
 			}
 			needed = mapped
 		case planner.LogicalSort:
