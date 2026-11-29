@@ -350,6 +350,8 @@ func (o *Optimizer) estimate(ctx context.Context, p *planner.LogicalPlan, childr
 		return planner.CardinalityEstimate{Rows: rows, Confidence: minFloat(children[0].Estimate.Confidence, children[1].Estimate.Confidence)}, nil
 	case planner.LogicalOneRow:
 		return planner.CardinalityEstimate{Rows: 1, Confidence: 1}, nil
+	case planner.LogicalApply:
+		return estimateBuiltinApply(p, children[0].Estimate), nil
 	case planner.LogicalScan:
 		return o.scanEstimate(ctx, p.Scan)
 	case planner.LogicalFilter:
