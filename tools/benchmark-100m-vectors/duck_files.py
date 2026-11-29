@@ -29,9 +29,13 @@ with tempfile.TemporaryDirectory(prefix='duck-file-bench-', dir='/workspace/work
         connection.execute('SET s3_secret_access_key=?', [os.environ['FSSQL_MINIO_SECRET_KEY']])
         uri = f"s3://{os.environ['FSSQL_MINIO_BUCKET']}/wide-100m-v1/{args.format}/{args.file_pattern}.{args.format}"
     options = ''
-    if args.format == 'csv':
+    if args.format == 'json':
+        options = ", format='array'"
+    if args.format != 'parquet':
         fields = ["'id':'BIGINT'"] + [f"'{chr(name)}':'BIGINT'" for name in range(ord('a'), ord('n') + 1)] + ["'o':'VARCHAR'"]
-        options = ', columns={' + ','.join(fields) + '}, header=true'
+        options += ', columns={' + ','.join(fields) + '}'
+        if args.format == 'csv':
+            options += ', header=true'
     reader = f"read_{args.format}('{uri}'{options})"
     fact = f'(SELECT id%1000 AS grp FROM {reader})'
     if args.case == 'inner':
