@@ -121,7 +121,7 @@ func containsPhysicalJoin(plan *planner.PhysicalPlan) bool {
 	if plan == nil {
 		return false
 	}
-	if plan.Kind == planner.PhysicalHashJoin || plan.Kind == planner.PhysicalCrossJoin || plan.Kind == planner.PhysicalUnionAll || plan.Kind==planner.PhysicalApply {
+	if plan.Kind == planner.PhysicalHashJoin || plan.Kind == planner.PhysicalCrossJoin || plan.Kind == planner.PhysicalUnionAll || plan.Kind == planner.PhysicalApply {
 		return true
 	}
 	for _, child := range plan.Children {
@@ -348,7 +348,15 @@ func (b *Builder) lowerJoinPipeline(ctx context.Context, plan *planner.PhysicalP
 		return nil, fmt.Errorf("physical JOIN requires two children")
 	}
 	left, right := plan.Children[0], plan.Children[1]
-	runtime, err := b.Joins.OpenJoin(ctx, plan.Join, append([]planner.Column(nil), left.Output...), append([]planner.Column(nil), right.Output...), plan.Predicate, left.Estimate, right.Estimate)
+	var runtime pipeline.BinaryOperator
+	var err error
+	if factory, ok := b.Joins.(interface {
+		OpenJoinWithRequiredOutput(context.Context, planner.JoinType, []planner.Column, []planner.Column, *binder.BoundExpression, planner.CardinalityEstimate, planner.CardinalityEstimate, []bool) (pipeline.BinaryOperator, error)
+	}); ok {
+		runtime, err = factory.OpenJoinWithRequiredOutput(ctx, plan.Join, append([]planner.Column(nil), left.Output...), append([]planner.Column(nil), right.Output...), plan.Predicate, left.Estimate, right.Estimate, append([]bool(nil), plan.RequiredOutput...))
+	} else {
+		runtime, err = b.Joins.OpenJoin(ctx, plan.Join, append([]planner.Column(nil), left.Output...), append([]planner.Column(nil), right.Output...), plan.Predicate, left.Estimate, right.Estimate)
+	}
 	if err != nil {
 		return nil, err
 	}

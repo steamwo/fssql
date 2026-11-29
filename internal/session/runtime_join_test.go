@@ -122,3 +122,48 @@ func TestExternalJoinFactoryRejectsResidualPredicate(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestJoinBuildHintsIgnoreDeadVariablePayloadsButKeepKeys(t *testing.T) {
+	_, buffers, _, q := newDistinctFactoryQuery(t)
+	defer q.Close()
+	factory, err := NewExternalJoinFactory(q, buffers, joinFactoryConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bigint := types.LogicalType{ID: types.BigInt}
+	varchar := types.LogicalType{ID: types.Varchar}
+	left := []planner.Column{{Name: "id", Type: bigint}, {Name: "unused", Type: varchar}}
+	right := []planner.Column{{Name: "id", Type: bigint}, {Name: "unused", Type: varchar}, {Name: "key", Type: bigint}}
+	predicate := equiJoinPredicate("=")
+	predicate.Children[1].ColumnIndex = 4
+	estimate := planner.CardinalityEstimate{Rows: 10000, Confidence: .7}
+	for _, test := range []struct {
+		name string
+		mask []bool
+		want pipeline.BinaryBuildSide
+	}{
+		{"legacy unknown payload", nil, pipeline.BinaryBuildRight},
+		{"dead payload", []bool{true, false, true, false, false}, pipeline.BinaryBuildLeft},
+		{"live left payload", []bool{true, true, true, false, false}, pipeline.BinaryBuildRight},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			runtime, err := factory.OpenJoinWithRequiredOutput(context.Background(), planner.JoinInner, left, right, predicate, estimate, estimate, test.mask)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer runtime.Close()
+			if runtime.BuildSide() != test.want {
+				t.Fatalf("build=%v want=%v", runtime.BuildSide(), test.want)
+			}
+		})
+	}
+	if got := estimateJoinBytes(estimate, []types.LogicalType{varchar}, joinEstimateColumns([]bool{false}, 0, 1, []int{0})); got != 0 {
+		t.Fatal("variable-width key must remain live")
+	}
+	if got := estimateJoinBytes(planner.CardinalityEstimate{}, []types.LogicalType{bigint}, []bool{true}); got != 0 {
+		t.Fatal("unknown row count must stay unknown")
+	}
+	if _, err := factory.OpenJoinWithRequiredOutput(context.Background(), planner.JoinInner, left, right, predicate, estimate, estimate, []bool{true}); err == nil {
+		t.Fatal("invalid mask accepted")
+	}
+}

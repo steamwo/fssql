@@ -56,3 +56,29 @@ func TestJoinOptionalOutputRequirementsConfiguredBeforeSources(t *testing.T) {
 		}
 	}
 }
+
+type earlyOutputMaskFactory struct {
+	outputMaskFactory
+	received []bool
+}
+
+func (f *earlyOutputMaskFactory) OpenJoinWithRequiredOutput(_ context.Context, _ planner.JoinType, _ []planner.Column, _ []planner.Column, _ *binder.BoundExpression, _ planner.CardinalityEstimate, _ planner.CardinalityEstimate, mask []bool) (pipeline.BinaryOperator, error) {
+	f.received = append([]bool(nil), mask...)
+	return f.runtime, nil
+}
+func TestJoinOutputRequirementsReachFactoryBeforeBuildSelection(t *testing.T) {
+	runtime := &outputMaskRuntime{}
+	runtime.buildSide = pipeline.BinaryBuildLeft
+	factory := &earlyOutputMaskFactory{outputMaskFactory: outputMaskFactory{runtime: runtime}}
+	builder, _ := NewBuilder(&fakeScanSourceFactory{src: emptySource{}}, loweringExecutor())
+	builder.Joins = factory
+	plan := physicalEquiJoin()
+	plan.RequiredOutput = []bool{true, false}
+	if _, err := builder.Build(context.Background(), plan, emptySink{}); err != nil {
+		t.Fatal(err)
+	}
+	defer runtime.Close()
+	if !reflect.DeepEqual(factory.received, plan.RequiredOutput) {
+		t.Fatalf("constructor mask=%v", factory.received)
+	}
+}

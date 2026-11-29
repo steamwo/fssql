@@ -26,7 +26,7 @@ type ExternalJoinRuntimeConfig struct {
 
 // ExternalJoinFactory 把 Planner Stable JOIN 映射到现有 join runtime。
 type ExternalJoinFactory struct {
-	query   *query.Context             // query 提供 managed memory 与 query-scoped temporary ownership。
+	query   *query.Context            // query 提供 managed memory 与 query-scoped temporary ownership。
 	buffers *memory.BufferManager     // buffers 创建 hash/row/spill managed buffers。
 	config  ExternalJoinRuntimeConfig // config 是 Statement 已冻结的 runtime resource policy。
 }
@@ -62,6 +62,12 @@ func NewExternalJoinFactory(q *query.Context, buffers *memory.BufferManager, con
 
 // OpenJoin 实现 lowering.JoinFactory。非 CROSS 只接受 Planner 已证明为纯 equi predicate 的 join keys。
 func (f *ExternalJoinFactory) OpenJoin(ctx context.Context, kind planner.JoinType, left, right []planner.Column, predicate *binder.BoundExpression, leftEstimate, rightEstimate planner.CardinalityEstimate) (pipeline.BinaryOperator, error) {
+	return f.OpenJoinWithRequiredOutput(ctx, kind, left, right, predicate, leftEstimate, rightEstimate, nil)
+}
+
+// OpenJoinWithRequiredOutput receives liveness before choosing the build side.
+// Unused variable-width payloads must not discard otherwise useful row hints.
+func (f *ExternalJoinFactory) OpenJoinWithRequiredOutput(ctx context.Context, kind planner.JoinType, left, right []planner.Column, predicate *binder.BoundExpression, leftEstimate, rightEstimate planner.CardinalityEstimate, required []bool) (pipeline.BinaryOperator, error) {
 	if f == nil || f.query == nil || f.query.Memory == nil || f.query.Temp == nil || f.buffers == nil {
 		return nil, fmt.Errorf("session: JOIN factory is uninitialized")
 	}
@@ -73,6 +79,13 @@ func (f *ExternalJoinFactory) OpenJoin(ctx context.Context, kind planner.JoinTyp
 	}
 	if len(left) == 0 || len(right) == 0 {
 		return nil, fmt.Errorf("session: JOIN requires non-empty child schemas")
+	}
+	width := len(left) + len(right)
+	if kind == planner.JoinSemi || kind == planner.JoinAnti {
+		width = len(left)
+	}
+	if required != nil && len(required) != width {
+		return nil, fmt.Errorf("session: JOIN output mask width mismatch")
 	}
 	leftTypes, err := joinRuntimeTypes(left)
 	if err != nil {
@@ -90,7 +103,7 @@ func (f *ExternalJoinFactory) OpenJoin(ctx context.Context, kind planner.JoinTyp
 		if predicate != nil {
 			return nil, fmt.Errorf("session: CROSS JOIN must not carry a predicate")
 		}
-		core, err := execjoin.New(execjoin.Config{Type: execjoin.Cross, LeftTypes: leftTypes, RightTypes: rightTypes, Scope: f.query.Memory, Buffers: f.buffers})
+		core, err := execjoin.New(execjoin.Config{Type: execjoin.Cross, RequiredOutput: required, LeftTypes: leftTypes, RightTypes: rightTypes, Scope: f.query.Memory, Buffers: f.buffers})
 		if err != nil {
 			return nil, err
 		}
@@ -101,10 +114,13 @@ func (f *ExternalJoinFactory) OpenJoin(ctx context.Context, kind planner.JoinTyp
 		return nil, fmt.Errorf("session: JOIN predicate is not fully hash-executable: %w", err)
 	}
 	// Cardinality estimates are hints only. External join correctness/resource enforcement must not depend on them.
-	leftBytes := estimateJoinBytes(leftEstimate, leftTypes)
-	rightBytes := estimateJoinBytes(rightEstimate, rightTypes)
+	leftNeeded := joinEstimateColumns(required, 0, len(left), keys.Left)
+	rightNeeded := joinEstimateColumns(required, len(left), len(right), keys.Right)
+	leftBytes := estimateJoinBytes(leftEstimate, leftTypes, leftNeeded)
+	rightBytes := estimateJoinBytes(rightEstimate, rightTypes, rightNeeded)
 	core, err := execjoin.NewStableExternal(execjoin.ExternalConfig{
 		Type:                execType,
+		RequiredOutput:      required,
 		NullsEqual:          keys.NullsEqual,
 		LeftTypes:           leftTypes,
 		RightTypes:          rightTypes,
@@ -175,13 +191,31 @@ func cloneJoinRuntimeType(value types.LogicalType) types.LogicalType {
 	return out
 }
 
+// nil output requirements mean all columns are live. Join keys remain live
+// even when the parent only consumes COUNT(*) or the other side's columns.
+func joinEstimateColumns(required []bool, start, width int, keys []int) []bool {
+	if required == nil {
+		return nil
+	}
+	needed := make([]bool, width)
+	for i := range needed {
+		if start+i < len(required) {
+			needed[i] = required[start+i]
+		}
+	}
+	for _, key := range keys {
+		needed[key] = true
+	}
+	return needed
+}
+
 // estimateJoinBytes 只提供 build-side hint；0 表示 unknown。实际内存仍由 MemoryManager reservation 决定。
-func estimateJoinBytes(estimate planner.CardinalityEstimate, columns []types.LogicalType) uint64 {
+func estimateJoinBytes(estimate planner.CardinalityEstimate, columns []types.LogicalType, needed []bool) uint64 {
 	if estimate.Rows == 0 || estimate.Confidence <= 0 {
 		return 0
 	}
 	rowWidth := uint64(0)
-	for _, column := range columns {
+	for i, column := range columns {
 		switch column.ID {
 		case types.Boolean, types.TinyInt:
 			rowWidth += 1
@@ -200,8 +234,13 @@ func estimateJoinBytes(estimate planner.CardinalityEstimate, columns []types.Log
 				rowWidth += 16
 			}
 		default:
-			// Variable/nested values are deliberately not guessed; unknown estimate preserves correctness.
-			return 0
+			if needed == nil || needed[i] {
+				// Consumed variable/nested payload sizes remain unknown.
+				return 0
+			}
+			// A descriptor-only hint for dead payloads, not a memory bound.
+			// Actual stored bytes remain governed by the managed spill budget.
+			rowWidth += 8
 		}
 	}
 	if rowWidth == 0 || estimate.Rows > ^uint64(0)/rowWidth {
@@ -211,7 +250,9 @@ func estimateJoinBytes(estimate planner.CardinalityEstimate, columns []types.Log
 }
 
 // externalJoinAdapter 把 join.Side 转成 generic Pipeline BinaryBuildSide。
-type externalJoinAdapter struct{ core *execjoin.StableExternalHashJoin }
+type externalJoinAdapter struct {
+	core *execjoin.StableExternalHashJoin
+}
 
 func (a *externalJoinAdapter) SetRequiredOutputColumns(needed []bool) error {
 	return a.core.SetRequiredOutputColumns(needed)
@@ -223,9 +264,11 @@ func (a *externalJoinAdapter) BuildSide() pipeline.BinaryBuildSide {
 	}
 	return pipeline.BinaryBuildRight
 }
-func (a *externalJoinAdapter) BuildSink() pipeline.Sink                     { return a.core.BuildSink() }
-func (a *externalJoinAdapter) ProbeSink(downstream pipeline.Sink) pipeline.Sink { return a.core.ProbeSink(downstream) }
-func (a *externalJoinAdapter) Close()                                      { a.core.Close() }
+func (a *externalJoinAdapter) BuildSink() pipeline.Sink { return a.core.BuildSink() }
+func (a *externalJoinAdapter) ProbeSink(downstream pipeline.Sink) pipeline.Sink {
+	return a.core.ProbeSink(downstream)
+}
+func (a *externalJoinAdapter) Close() { a.core.Close() }
 
 // inMemoryJoinAdapter 包装既有 HashJoin；CROSS 固定以右侧 build、左侧 probe。
 type inMemoryJoinAdapter struct{ core *execjoin.HashJoin }
@@ -234,7 +277,9 @@ func (a *inMemoryJoinAdapter) SetRequiredOutputColumns(needed []bool) error {
 	return a.core.SetRequiredOutputColumns(needed)
 }
 
-func (a *inMemoryJoinAdapter) BuildSide() pipeline.BinaryBuildSide              { return pipeline.BinaryBuildRight }
-func (a *inMemoryJoinAdapter) BuildSink() pipeline.Sink                          { return a.core.BuildSink() }
-func (a *inMemoryJoinAdapter) ProbeSink(downstream pipeline.Sink) pipeline.Sink  { return a.core.ProbeSink(downstream) }
-func (a *inMemoryJoinAdapter) Close()                                             { a.core.Close() }
+func (a *inMemoryJoinAdapter) BuildSide() pipeline.BinaryBuildSide { return pipeline.BinaryBuildRight }
+func (a *inMemoryJoinAdapter) BuildSink() pipeline.Sink            { return a.core.BuildSink() }
+func (a *inMemoryJoinAdapter) ProbeSink(downstream pipeline.Sink) pipeline.Sink {
+	return a.core.ProbeSink(downstream)
+}
+func (a *inMemoryJoinAdapter) Close() { a.core.Close() }
