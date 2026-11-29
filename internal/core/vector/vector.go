@@ -236,6 +236,24 @@ func NewConstant(scope *memory.Scope, bm *memory.BufferManager, typ types.Logica
 	v.validity = NewValidityMask(1)
 	return v, nil
 }
+
+// NewNullConstant creates an immutable typed NULL without payload/heap storage.
+// It is suitable for pruned columns. Reads and repeated SetNull are supported;
+// use NewConstant when the caller needs to write a non-NULL value later.
+func NewNullConstant(typ types.LogicalType, count int) (*Vector, error) {
+	if count < 0 {
+		return nil, errors.New("negative vector size")
+	}
+	return &Vector{Type: typ, Kind: Constant, count: count, validity: ValidityMask{valid: make([]uint64, 1), count: 1}}, nil
+}
+
+// SetAllNull initializes an exclusively owned vector in one validity-mask pass.
+func (v *Vector) SetAllNull() {
+	if v.Kind == Dictionary {
+		panic("cannot mutate dictionary validity")
+	}
+	clear(v.validity.valid)
+}
 func NewDictionary(child *Vector, sel SelectionVector) (*Vector, error) {
 	for i := 0; i < sel.Len(); i++ {
 		if sel.Get(i) < 0 || sel.Get(i) >= child.count {

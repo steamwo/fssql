@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/steamwo/fssql/internal/core/memory"
+	"github.com/steamwo/fssql/internal/core/vector"
 	"github.com/steamwo/fssql/internal/storage/vfs"
 )
 
@@ -24,6 +25,63 @@ func runtimeJSONArray(rows int) []byte {
 	}
 	b.WriteByte(']')
 	return []byte(b.String())
+}
+
+func TestJSONRuntimeProjectionReusesCarryAndOwnsOutput(t *testing.T) {
+	data := runtimeJSONArray(4097)
+	driver := newMem(t, data, vfs.Capabilities(vfs.RandomRead))
+	registry, _ := vfs.NewRegistry(driver)
+	manager := memory.NewManager(8 << 20)
+	scope := manager.NewScope()
+	buffers := memory.NewBufferManager(nil)
+	binder, _ := NewJSONBinder(registry, scope, buffers)
+	binding, err := binder.Bind(context.Background(), driver.uri.String(), JSONBindOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := NewJSONRuntimeSource(context.Background(), JSONRuntimeSourceConfig{Binder: binder, Pattern: driver.uri.String(), ExpectedFingerprint: binding.Fingerprint(), RangeBytes: int64(len(data)), Projection: []int{0}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, ok, err := source.Next(context.Background())
+	if err != nil || !ok {
+		t.Fatalf("first: %v", err)
+	}
+	carry := source.carry
+	if carry == nil || source.carryStart == 0 || carry.Len() != len(data) {
+		t.Fatal("carry was shrunk after consumption")
+	}
+	second, ok, err := source.Next(context.Background())
+	if err != nil || !ok {
+		t.Fatalf("second: %v", err)
+	}
+	if source.carry != carry {
+		t.Fatal("carry reallocated between batches")
+	}
+	for _, chunk := range []*vector.DataChunk{first, second} {
+		if len(chunk.Columns) != 2 || chunk.Columns[1].IsValid(0) {
+			t.Fatal("projection did not preserve typed NULL placeholder")
+		}
+	}
+	third, ok, err := source.Next(context.Background())
+	if err != nil || !ok {
+		t.Fatalf("third: %v", err)
+	}
+	for i, chunk := range []*vector.DataChunk{first, second, third} {
+		for row := 0; row < chunk.Cardinality; row++ {
+			got, valid := chunk.Columns[0].Int64(row)
+			if !valid || got != int64(i*2048+row) {
+				t.Fatal("held output changed after carry consumption")
+			}
+		}
+		chunk.Release()
+	}
+	if err := source.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if manager.Used() != 0 {
+		t.Fatalf("managed leak: %d", manager.Used())
+	}
 }
 
 // collectJSONRuntime 用多个 Pipeline worker 形态并发调用 Next；source 自身必须串行 framing 且不重不漏。

@@ -204,6 +204,31 @@ func updateJoinBuildFixed(ctx context.Context, state []byte, bound BoundSpec, co
 		binary.LittleEndian.PutUint64(state[8:16], count)
 		return true, nil
 	}
+	if bound.InputType.ID == types.Double || bound.InputType.ID == types.Float {
+		total := math.Float64frombits(binary.LittleEndian.Uint64(state[16:24]))
+		seen := state[0] != 0
+		for row, data := range column.batch.BuildRows {
+			if row&255 == 0 {
+				if err := ctx.Err(); err != nil {
+					return true, err
+				}
+			}
+			if data == nil || data[column.column>>3]&(1<<uint(column.column&7)) != 0 {
+				continue
+			}
+			if bound.InputType.ID == types.Double {
+				total += math.Float64frombits(binary.LittleEndian.Uint64(data[column.offset : column.offset+8]))
+			} else {
+				total += float64(math.Float32frombits(binary.LittleEndian.Uint32(data[column.offset : column.offset+4])))
+			}
+			seen = true
+		}
+		if seen {
+			state[0] = 1
+			binary.LittleEndian.PutUint64(state[16:24], math.Float64bits(total))
+		}
+		return true, nil
+	}
 	if bound.InputType.ID != types.BigInt {
 		return false, nil
 	}

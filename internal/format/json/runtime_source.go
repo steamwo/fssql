@@ -2,6 +2,7 @@ package json
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 
@@ -19,6 +20,7 @@ type JSONRuntimeSourceConfig struct {
 	Pattern             string      // Pattern 是 Stable read_json 的 source literal。
 	ExpectedFingerprint string      // ExpectedFingerprint 是 Statement 冻结的 DatasetFingerprint。
 	RangeBytes          int64       // RangeBytes 仅控制串行 RandomRead 粒度；0 使用默认值。
+	Projection          []int       // Frozen top-level column indices; omitted columns remain typed NULLs.
 }
 
 type jsonRuntimeMode uint8
@@ -48,14 +50,16 @@ type JSONRuntimeSource struct {
 	files     []fileset.FileSnapshot // files 是 binding ScanSet 的不可变快照副本。
 	rangeSize int64                  // rangeSize 是每次 RandomRead 最大字节数。
 
-	fileIndex int                   // fileIndex 是当前文件序号。
-	fileReady bool                  // fileReady 表示当前文件 capability 已验证。
-	offset    int64                 // offset 是当前文件下一次未读取的 byte offset。
-	carry     *memory.Buffer        // carry 保存尚未完成 framing 的 managed bytes。
-	frame     jsonRuntimeFrameState // frame 保存当前文件结构状态。
+	fileIndex            int                   // fileIndex 是当前文件序号。
+	fileReady            bool                  // fileReady 表示当前文件 capability 已验证。
+	offset               int64                 // offset 是当前文件下一次未读取的 byte offset。
+	carry                *memory.Buffer        // carry 保存尚未完成 framing 的 managed bytes。
+	carryStart, carryEnd int                   // Live window; Buffer.Len remains fully accounted capacity.
+	frame                jsonRuntimeFrameState // frame 保存当前文件结构状态。
 
 	terminalErr error // terminalErr 固化不可恢复 parse/read/decode 错误。
 	closed      bool  // closed 防止终态后继续读取。
+	projection  ProjectedPathSet
 }
 
 // NewJSONRuntimeSource 重新走真实 bounded JSON Bind，验证 frozen fingerprint 后建立串行 range source。
@@ -80,17 +84,26 @@ func NewJSONRuntimeSource(ctx context.Context, cfg JSONRuntimeSourceConfig) (*JS
 	if len(files) == 0 {
 		return nil, fmt.Errorf("json: runtime binding has no files")
 	}
+	var projection ProjectedPathSet
+	fields := binding.Schema().Fields
+	for _, index := range cfg.Projection {
+		if index < 0 || index >= len(fields) {
+			return nil, fmt.Errorf("json: projection index %d out of range", index)
+		}
+		projection.paths = append(projection.paths, []string{fields[index].Name})
+	}
 	rangeSize := cfg.RangeBytes
 	if rangeSize <= 0 {
 		rangeSize = defaultJSONRuntimeRangeBytes
 	}
 	return &JSONRuntimeSource{
-		registry: cfg.Binder.registry,
-		binding: binding,
-		scope: cfg.Binder.scope,
-		bm: cfg.Binder.bm,
-		files: files,
-		rangeSize: rangeSize,
+		registry:   cfg.Binder.registry,
+		binding:    binding,
+		scope:      cfg.Binder.scope,
+		bm:         cfg.Binder.bm,
+		files:      files,
+		rangeSize:  rangeSize,
+		projection: projection,
 	}, nil
 }
 
@@ -123,7 +136,7 @@ func (s *JSONRuntimeSource) Next(ctx context.Context) (*vector.DataChunk, bool, 
 		final := s.offset >= file.Size
 		data := []byte(nil)
 		if s.carry != nil {
-			data = s.carry.Bytes()
+			data = s.carry.Bytes()[s.carryStart:s.carryEnd]
 		}
 		records, consumed, done, needMore, err := frameRuntimeJSON(data, final, vector.DefaultVectorSize, &s.frame)
 		if err != nil {
@@ -131,7 +144,7 @@ func (s *JSONRuntimeSource) Next(ctx context.Context) (*vector.DataChunk, bool, 
 		}
 		if len(records) > 0 {
 			// records 是 carry 的 slice views；DecodeRecords 完成前不能 compact/release carry。
-			chunk, decodeErr := DecodeRecords(records, s.binding.schema.Fields, ProjectedPathSet{}, s.scope, s.bm)
+			chunk, decodeErr := DecodeRecords(records, s.binding.schema.Fields, s.projection, s.scope, s.bm)
 			if decodeErr != nil {
 				return nil, false, s.failLocked(fmt.Errorf("json: decode %s: %w", file.URI, decodeErr))
 			}
@@ -201,30 +214,53 @@ func (s *JSONRuntimeSource) readMoreLocked(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	result, err := vfs.ReadInputRange(ctx, driver.ReadRange, vfs.RangeRequest{
+	request := vfs.RangeRequest{
 		URI: file.URI, Offset: s.offset, Length: length, Expected: &file.Identity, Tag: memory.TagReadAhead,
-	}, s.scope, s.bm)
+	}
+	result, err := vfs.ReadInputRange(ctx, driver.ReadRange, request, s.scope, s.bm)
+	if errors.Is(err, memory.ErrLimitExceeded) && s.carry != nil {
+		// Reclaim optional retained capacity before retrying admission. I/O and
+		// identity errors are never retried, and incomplete records stay alive.
+		remaining := s.carryEnd - s.carryStart
+		copy(s.carry.Bytes(), s.carry.Bytes()[s.carryStart:s.carryEnd])
+		s.carryStart, s.carryEnd = 0, remaining
+		if remaining == 0 {
+			s.carry.Release()
+			s.carry = nil
+		} else if shrinkErr := s.carry.Resize(remaining, nil); shrinkErr != nil {
+			return false, shrinkErr
+		}
+		result, err = vfs.ReadInputRange(ctx, driver.ReadRange, request, s.scope, s.bm)
+	}
 	if err != nil {
 		return false, err
 	}
-	defer result.Buffer.Release()
 	part := result.Buffer.Bytes()
 	if len(part) != int(length) {
+		result.Buffer.Release()
 		return false, fmt.Errorf("json: runtime range returned %d bytes, want %d", len(part), length)
 	}
 	if s.carry == nil {
-		carry, allocErr := s.bm.Allocate(s.scope, memory.TagJSONDecode, len(part))
-		if allocErr != nil {
-			return false, allocErr
-		}
-		copy(carry.Bytes(), part)
-		s.carry = carry
+		// Move the owned range into carry instead of copying the entire range.
+		s.carry, s.carryStart, s.carryEnd = result.Buffer, 0, len(part)
 	} else {
-		old := s.carry.Len()
-		if resizeErr := s.carry.Resize(old+len(part), nil); resizeErr != nil {
-			return false, resizeErr
+		defer result.Buffer.Release()
+		remaining := s.carryEnd - s.carryStart
+		copy(s.carry.Bytes(), s.carry.Bytes()[s.carryStart:s.carryEnd])
+		s.carryStart, s.carryEnd = 0, remaining
+		need := remaining + len(part)
+		if need > s.carry.Len() {
+			capacity := max(need, s.carry.Len()*2)
+			resizeErr := s.carry.Resize(capacity, nil)
+			if errors.Is(resizeErr, memory.ErrLimitExceeded) && capacity != need {
+				resizeErr = s.carry.Resize(need, nil)
+			}
+			if resizeErr != nil {
+				return false, resizeErr
+			}
 		}
-		copy(s.carry.Bytes()[old:], part)
+		copy(s.carry.Bytes()[remaining:], part)
+		s.carryEnd = need
 	}
 	s.offset += length
 	return true, nil
@@ -235,18 +271,14 @@ func (s *JSONRuntimeSource) consumeLocked(consumed int) error {
 	if consumed == 0 {
 		return nil
 	}
-	if s.carry == nil || consumed < 0 || consumed > s.carry.Len() {
+	if s.carry == nil || consumed < 0 || consumed > s.carryEnd-s.carryStart {
 		return fmt.Errorf("json: invalid consumed byte count %d", consumed)
 	}
-	if consumed == s.carry.Len() {
-		s.carry.Release()
-		s.carry = nil
-		return nil
+	s.carryStart += consumed
+	if s.carryStart == s.carryEnd {
+		s.carryStart, s.carryEnd = 0, 0
 	}
-	data := s.carry.Bytes()
-	remaining := len(data) - consumed
-	copy(data[:remaining], data[consumed:])
-	return s.carry.Resize(remaining, nil)
+	return nil
 }
 
 // finishFileLocked 完成当前文件并释放 framing carry；调用方必须持有 mu。
@@ -255,6 +287,7 @@ func (s *JSONRuntimeSource) finishFileLocked() {
 		s.carry.Release()
 		s.carry = nil
 	}
+	s.carryStart, s.carryEnd = 0, 0
 	s.fileIndex++
 	s.fileReady = false
 	s.offset = 0

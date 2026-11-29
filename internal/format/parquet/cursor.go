@@ -79,6 +79,7 @@ type ColumnCursor struct {
 	consumed        int64
 	pageOrdinal     int
 	page            *columnPageState
+	decodeScratch   *memory.Buffer // Fully accounted storage from a consumed page.
 	pending         ColumnEntry
 	hasPending      bool
 	dictionary      *vector.Vector
@@ -136,6 +137,7 @@ func (c *ColumnCursor) Close() {
 		c.reader = nil
 	}
 	c.releasePage()
+	c.releaseDecodeScratch()
 	c.releaseHeaderTail()
 	c.cachedHeader, c.cachedHeaderLen = PageHeader{}, 0
 	if c.index != nil {
@@ -151,6 +153,10 @@ func (c *ColumnCursor) Close() {
 func (c *ColumnCursor) releasePage() {
 	c.hasPending = false
 	if c.page != nil {
+		if !c.closed && c.meta != nil && c.consumed < c.meta.NumValues && c.page.decoded != nil {
+			c.releaseDecodeScratch()
+			c.decodeScratch, c.page.decoded = c.page.decoded, nil
+		}
 		c.page.release()
 		c.page = nil
 	}
@@ -186,6 +192,13 @@ func (c *ColumnCursor) readRange(ctx context.Context, offset, length int64, tag 
 	result, err := vfs.ReadInputRange(ctx, read, request, c.scope, c.bm)
 	c.metrics.Requests++
 	c.metrics.PlannedBytes += length
+	if errors.Is(err, memory.ErrLimitExceeded) && c.decodeScratch != nil {
+		// Cached capacity is optional: let an exact range read reclaim it.
+		c.releaseDecodeScratch()
+		result, err = vfs.ReadInputRange(ctx, read, request, c.scope, c.bm)
+		c.metrics.Requests++
+		c.metrics.PlannedBytes += length
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -349,7 +362,7 @@ func (c *ColumnCursor) loadDictionary(header PageHeader, body *memory.Buffer) er
 	if header.Dictionary.Encoding != EncodingPlain {
 		return fmt.Errorf("parquet: unsupported dictionary encoding %d", header.Dictionary.Encoding)
 	}
-	decoded, err := DecompressManaged(c.scope, c.bm, c.meta.Codec, c.pagePayload(body, header), int(header.UncompressedPageSize))
+	decoded, err := c.decompressPage(c.meta.Codec, c.pagePayload(body, header), int(header.UncompressedPageSize))
 	if err != nil {
 		return err
 	}
@@ -382,7 +395,7 @@ func (c *ColumnCursor) loadDataV1(header PageHeader, body *memory.Buffer) (*colu
 	if h == nil || h.NumValues < 0 {
 		return nil, errors.New("parquet: invalid data page v1")
 	}
-	decoded, err := DecompressManaged(c.scope, c.bm, c.meta.Codec, c.pagePayload(body, header), int(header.UncompressedPageSize))
+	decoded, err := c.decompressPage(c.meta.Codec, c.pagePayload(body, header), int(header.UncompressedPageSize))
 	if err != nil {
 		return nil, err
 	}
@@ -442,7 +455,7 @@ func (c *ColumnCursor) loadDataV2(header PageHeader, body *memory.Buffer) (*colu
 	if !h.IsCompressed {
 		codec = CodecUncompressed
 	}
-	decoded, err := DecompressManaged(c.scope, c.bm, codec, raw[levelLen:], expectedValues)
+	decoded, err := c.decompressPage(codec, raw[levelLen:], expectedValues)
 	if err != nil {
 		return nil, err
 	}

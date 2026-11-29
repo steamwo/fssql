@@ -452,12 +452,11 @@ func (s *RuntimeSource) expandProjectedChunk(chunk *vector.DataChunk) (*vector.D
 		if columns[i] != nil {
 			continue
 		}
-		placeholder, err := vector.NewConstant(s.scope, s.buffers, s.outputTypes[i], cardinality)
+		placeholder, err := vector.NewNullConstant(s.outputTypes[i], cardinality)
 		if err != nil {
 			releaseRuntimeColumns(columns)
 			return nil, err
 		}
-		placeholder.SetNull(0)
 		columns[i] = placeholder
 	}
 	out, err := vector.NewDataChunk(columns...)

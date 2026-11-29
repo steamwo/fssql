@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/pprof"
 	"strconv"
 	"strings"
 	"syscall"
@@ -153,6 +154,7 @@ type result struct {
 	Case           string  `json:"case"`
 	Path           string  `json:"path"`
 	Source         string  `json:"source"`
+	Format         string  `json:"format,omitempty"`
 	Rows           int64   `json:"rows"`
 	Matched        int64   `json:"matched,omitempty"`
 	Sum            float64 `json:"sum,omitempty"`
@@ -355,6 +357,10 @@ func run() error {
 	kind := flag.String("case", "inner", "inner, left, numeric, varchar")
 	path := flag.String("path", "materialized", "materialized, fused, stable")
 	source := flag.String("source", "operator", "operator, local, s3")
+	format := flag.String("format", "parquet", "parquet, csv, json, ndjson")
+	filePattern := flag.String("file-pattern", "part-*", "file basename pattern without extension")
+	sqlRows := flag.Int64("sql-rows", 100000000, "expected physical SQL rows; a multiple of 1000")
+	profilePrefix := flag.String("profile-prefix", "", "optional SQL CPU/heap profile prefix")
 	seedRows := flag.Int("seed-rows", 1000000, "seed rows; must be a multiple of 1000")
 	repeats := flag.Int("repeat", 100, "seed repetitions; at least 100 for TopN validation")
 	flag.Parse()
@@ -369,7 +375,7 @@ func run() error {
 		return fmt.Errorf("unknown path")
 	}
 	if *source != "operator" {
-		return runSQL(*kind, *source)
+		return runSQL(*kind, *source, *format, *filePattern, *sqlRows, *profilePrefix)
 	}
 	fixtureManager := memory.NewManager(budget)
 	fixtureScope := fixtureManager.NewScope()
@@ -457,7 +463,13 @@ func run() error {
 	return json.NewEncoder(os.Stdout).Encode(out)
 }
 
-func runSQL(kind, source string) error {
+func runSQL(kind, source, format, pattern string, expectedRows int64, profilePrefix string) error {
+	if format != "parquet" && format != "csv" && format != "json" && format != "ndjson" {
+		return fmt.Errorf("invalid format")
+	}
+	if expectedRows <= 0 || expectedRows%1000 != 0 {
+		return fmt.Errorf("invalid SQL rows")
+	}
 	if kind != "inner" && kind != "left" {
 		return fmt.Errorf("SQL file validation covers JOIN cases")
 	}
@@ -467,9 +479,9 @@ func runSQL(kind, source string) error {
 	}
 	defer os.RemoveAll(dir)
 	cfg := gosql.Config{Workers: 1, MemoryLimitBytes: budget, SpillMemoryBudgetBytes: budget, TempLimitBytes: 1 << 30, TempDir: filepath.Join(dir, "spill"), ManifestDir: filepath.Join(dir, "manifest"), LocalFiles: &gosql.LocalFileConfig{RootDir: "/workspace/fssql-data"}}
-	uri := "file:///workspace/fssql-data/wide-100m-v1/parquet/part-*.parquet"
+	uri := fmt.Sprintf("file:///workspace/fssql-data/wide-100m-v1/%s/%s.%s", format, pattern, format)
 	if source == "s3" {
-		uri = "s3://" + os.Getenv("FSSQL_MINIO_BUCKET") + "/wide-100m-v1/parquet/part-*.parquet"
+		uri = fmt.Sprintf("s3://%s/wide-100m-v1/%s/%s.%s", os.Getenv("FSSQL_MINIO_BUCKET"), format, pattern, format)
 		cfg.S3 = &gosql.S3Config{Endpoint: os.Getenv("FSSQL_MINIO_ENDPOINT"), Region: "us-east-1", ForcePathStyle: true, AllowInsecureHTTP: true, AccessKey: os.Getenv("FSSQL_MINIO_ACCESS_KEY"), SecretKey: os.Getenv("FSSQL_MINIO_SECRET_KEY"), RequestTimeout: 30 * time.Second}
 	}
 	db, err := gosql.OpenSQLDB(cfg)
@@ -477,12 +489,51 @@ func runSQL(kind, source string) error {
 		return err
 	}
 	defer db.Close()
-	statement := fmt.Sprintf("SELECT COUNT(*),SUM(d.weight) FROM (SELECT id%%1000 AS grp FROM read_parquet('%s')) f JOIN (SELECT id AS grp,1.0+CAST(id AS DOUBLE)*0.5 AS weight FROM range(1000) t(id)) d ON f.grp=d.grp", uri)
-	if kind == "left" {
-		statement = fmt.Sprintf("SELECT COUNT(*),COUNT(d.grp) FROM (SELECT id%%1000 AS grp FROM read_parquet('%s')) f LEFT JOIN (SELECT id AS grp FROM range(500) t(id)) d ON f.grp=d.grp", uri)
+	options := ""
+	if format == "csv" {
+		columns := []string{"'id':'BIGINT'"}
+		for name := 'a'; name <= 'n'; name++ {
+			columns = append(columns, fmt.Sprintf("'%c':'BIGINT'", name))
+		}
+		columns = append(columns, "'o':'VARCHAR'")
+		options = ", columns={" + strings.Join(columns, ",") + "}"
+		if format == "csv" {
+			options += ", header=true"
+		}
 	}
-	out := result{Case: kind, Path: "public-sql", Source: source, GoVersion: runtime.Version(), ManagedPeak: -1, ManagedAfter: -1, FixtureManaged: -1}
+	reader := fmt.Sprintf("read_%s('%s'%s)", format, uri, options)
+	statement := fmt.Sprintf("SELECT COUNT(*),SUM(d.weight) FROM (SELECT id%%1000 AS grp FROM %s) f JOIN (SELECT id AS grp,1.0+CAST(id AS DOUBLE)*0.5 AS weight FROM range(1000) t(id)) d ON f.grp=d.grp", reader)
+	if kind == "left" {
+		statement = fmt.Sprintf("SELECT COUNT(*),COUNT(d.grp) FROM (SELECT id%%1000 AS grp FROM %s) f LEFT JOIN (SELECT id AS grp FROM range(500) t(id)) d ON f.grp=d.grp", reader)
+	}
+	out := result{Case: kind, Path: "public-sql", Source: source, Format: format, GoVersion: runtime.Version(), ManagedPeak: -1, ManagedAfter: -1, FixtureManaged: -1}
 	runtime.GC()
+	if profilePrefix != "" {
+		heap, err := os.Create(profilePrefix + ".before.heap")
+		if err != nil {
+			return err
+		}
+		pprof.WriteHeapProfile(heap)
+		heap.Close()
+		file, err := os.Create(profilePrefix + ".cpu")
+		if err != nil {
+			return err
+		}
+		if err := pprof.StartCPUProfile(file); err != nil {
+			file.Close()
+			return err
+		}
+		defer func() {
+			pprof.StopCPUProfile()
+			file.Close()
+			runtime.GC()
+			heap, err := os.Create(profilePrefix + ".after.heap")
+			if err == nil {
+				pprof.WriteHeapProfile(heap)
+				heap.Close()
+			}
+		}()
+	}
 	var b, a runtime.MemStats
 	runtime.ReadMemStats(&b)
 	var cb, ca syscall.Rusage
@@ -507,7 +558,7 @@ func runSQL(kind, source string) error {
 	out.CPUSeconds = cpu(ca) - cpu(cb)
 	out.RSSPeak = uint64(ca.Maxrss) * 1024
 	out.RSSEnd = rss()
-	if out.Rows != 100000000 || kind == "inner" && out.Sum != 25075000000 || kind == "left" && out.Matched != 50000000 {
+	if out.Rows != expectedRows || kind == "inner" && out.Sum != float64(expectedRows)*250.75 || kind == "left" && out.Matched != expectedRows/2 {
 		return fmt.Errorf("SQL validation failed: %+v", out)
 	}
 	return json.NewEncoder(os.Stdout).Encode(out)
