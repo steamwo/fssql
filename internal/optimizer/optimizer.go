@@ -29,6 +29,7 @@ func (o *Optimizer) Optimize(ctx context.Context, logical *planner.LogicalPlan) 
 	if err != nil {
 		return nil, err
 	}
+	copyPlan = inferJoinFilters(copyPlan)
 	o.markPushdownCandidates(copyPlan)
 	physical, err := o.lower(ctx, copyPlan)
 	if err != nil {

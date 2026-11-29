@@ -300,6 +300,7 @@ func TestDuckDBDeepDifferential(t *testing.T) {
 	registry := loadDeviationRegistry(t)
 	resetDiffEvidence(t)
 	cases := append(deepSQLCases(), expressionJoinSQLCases()...)
+	cases = append(cases, inferredJoinSQLCases()...)
 	request := duckDBRequest{Queries: make([]string, len(cases)), Threads: 1}
 	for i := range cases {
 		request.Queries[i] = strings.ReplaceAll(cases[i].sql, "{batch}", unionFixtureSQL(batchFixtureRows))
