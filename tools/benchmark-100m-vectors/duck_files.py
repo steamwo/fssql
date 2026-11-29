@@ -17,6 +17,7 @@ parser.add_argument('--sql-rows', type=int, default=100000000)
 args = parser.parse_args()
 with tempfile.TemporaryDirectory(prefix='duck-file-bench-', dir='/workspace/work/all-format-perf') as temp:
     connection = duckdb.connect(config={'threads': 1, 'memory_limit': '256MiB', 'temp_directory': temp})
+    connection.execute('SET preserve_insertion_order=false')
     uri = f'/workspace/fssql-data/wide-100m-v1/{args.format}/{args.file_pattern}.{args.format}'
     if args.source == 's3':
         connection.execute("SET extension_directory='/workspace/.fssql-dev/duckdb-extensions'")
@@ -35,7 +36,7 @@ with tempfile.TemporaryDirectory(prefix='duck-file-bench-', dir='/workspace/work
         fields = ["'id':'BIGINT'"] + [f"'{chr(name)}':'BIGINT'" for name in range(ord('a'), ord('n') + 1)] + ["'o':'VARCHAR'"]
         options += ', columns={' + ','.join(fields) + '}'
         if args.format == 'csv':
-            options += ', header=true'
+            options += ", header=true, auto_detect=false, delim=',', buffer_size=1048576"
     reader = f"read_{args.format}('{uri}'{options})"
     fact = f'(SELECT id%1000 AS grp FROM {reader})'
     if args.case == 'inner':
