@@ -1,0 +1,11 @@
+{
+  "records": 144,
+  "warmup_records": 24,
+  "measured_records": 120,
+  "passed_records": 142,
+  "baseline_failures": 2,
+  "candidate_records": 48,
+  "candidate_passed": 48,
+  "s3_objects_verified_by_head": 200,
+  "sample_sha256": "382e4546f5a528e1a66c505c816b8a2286a341d2ceced0166c42358fb51209b8"
+}

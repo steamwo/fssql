@@ -1,0 +1,5 @@
+--- FAIL: TestFileJoinWithLiteralRangeDoesNotBuildLargeCSV (0.00s)
+    range_build_regression_test.go:27: write spill block payload: temporary storage quota exceeded
+FAIL
+FAIL	github.com/steamwo/fssql/pkg/gosql	0.006s
+FAIL

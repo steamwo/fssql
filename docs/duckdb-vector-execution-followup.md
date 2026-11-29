@@ -1,5 +1,7 @@
 # DuckDB vector execution：源码对照与后续优化
 
+本页保留 `3c62574` 的表达式优化与 Parquet 复测。继续覆盖 CSV、JSON、NDJSON、Parquet 的 scan / JOIN 改动及完整本地 / S3 结果，见 [全格式后续报告](all-format-scan-join-followup.md)。
+
 参考版本固定为本轮 benchmark 的 DuckDB 2.0.0，commit [`d54cbbe3df17e8e5ce68312f483b4155836112aa`](https://github.com/duckdb/duckdb/commit/d54cbbe3df17e8e5ce68312f483b4155836112aa)。以下是源码核对后的结论，不把候选设计写成已实现或已测出的收益。
 
 ## 应借鉴的具体实现

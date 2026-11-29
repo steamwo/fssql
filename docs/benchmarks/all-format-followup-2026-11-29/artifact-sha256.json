@@ -1,0 +1,207 @@
+[
+  {
+    "file": "baseline-range-regression.log",
+    "bytes": 223,
+    "sha256": "9b0d62ccff3da98e258ba5ef67bf4ad237dece29b6436b7cd28a0afaa2e9b02a"
+  },
+  {
+    "file": "calibration-errors.jsonl",
+    "bytes": 1280,
+    "sha256": "16ed685c3340a22f9d6189e9af392aefdca2b0b90b1f4f33fd20a37497063132"
+  },
+  {
+    "file": "ci-status.json",
+    "bytes": 1303,
+    "sha256": "c6a5ce103d9d0620bcaaf0172682f448685021d09f06b1735a2a029679e06bac"
+  },
+  {
+    "file": "collect_profiles.py",
+    "bytes": 1955,
+    "sha256": "dc51ba8824d26932d1ac3606ba642b199cc278b4c07fc0c121a761e285b06171"
+  },
+  {
+    "file": "config.json",
+    "bytes": 4373,
+    "sha256": "c4c5c30195e60d3fe9837bc7d4fd03a8f08122dfa116f1a6d6a981fa837b70fa"
+  },
+  {
+    "file": "controls-final.log",
+    "bytes": 7242,
+    "sha256": "ff87ab7a11617dc4d8ed9cd46c264193b25b7000696a7acf852f801240922bbe"
+  },
+  {
+    "file": "duckdb-final.log",
+    "bytes": 12678,
+    "sha256": "9bcce0b20418ec23c1871239d108365534b1bfe6b604fc41d11cbc26f9fbd1ac"
+  },
+  {
+    "file": "final-csv-alloc.txt",
+    "bytes": 3270,
+    "sha256": "717b768961f3766a047d5e069a8decac37b7e0ab958e746d793b6dae8ffe86ec"
+  },
+  {
+    "file": "final-csv-cpu.txt",
+    "bytes": 3246,
+    "sha256": "ecbfd4620206d295326752f294410f4c947a626bff32249c69542515ef394288"
+  },
+  {
+    "file": "final-csv-profile-sample.json",
+    "bytes": 531,
+    "sha256": "3b8617203c9161ed7ac57189b8a1abff4beaa3e78b32e1fcaddc395b7ff41496"
+  },
+  {
+    "file": "final-json-alloc.txt",
+    "bytes": 3201,
+    "sha256": "8ffa90e7f81b7b6afe97e2d087496847877de219dcd74fe21b2aceef16b272e2"
+  },
+  {
+    "file": "final-json-cpu.txt",
+    "bytes": 3228,
+    "sha256": "adf82284f2336368cec912de693ab782808a86968d293c606285c2a8176247a2"
+  },
+  {
+    "file": "final-json-profile-sample.json",
+    "bytes": 534,
+    "sha256": "105b51879250a30363de9051757f8c3c8bcaf468460ca534d1cfd6fe05a2fba6"
+  },
+  {
+    "file": "final-ndjson-alloc.txt",
+    "bytes": 3133,
+    "sha256": "8654590f197154fd1c4dec5045a6e7416105f1b76b6b095d5a19e2d8f650db63"
+  },
+  {
+    "file": "final-ndjson-cpu.txt",
+    "bytes": 3423,
+    "sha256": "4a567ab0298dc1c722deead5dd2a6fc5f912e8ef9aa60fee402d1e5df4be665f"
+  },
+  {
+    "file": "final-ndjson-profile-sample.json",
+    "bytes": 546,
+    "sha256": "999e057ff4262b1bfcd9fadd3e56e5559e9b987ba82db3414854567604584be4"
+  },
+  {
+    "file": "final-parquet-alloc.txt",
+    "bytes": 3844,
+    "sha256": "7783779b14e7d5cad4f9638e088c9daa882a863a620f60890839e98edec5d577"
+  },
+  {
+    "file": "final-parquet-cpu.txt",
+    "bytes": 2861,
+    "sha256": "a060969fa3f118da0b8384b778c83738f7957f7d093b7c99ca492b8a8c2d9a00"
+  },
+  {
+    "file": "final-parquet-profile-sample.json",
+    "bytes": 552,
+    "sha256": "015cfecd3bac364b0252c26ebe29bc982ce28d0a4f2202702abf8d7ffd43fb8b"
+  },
+  {
+    "file": "finalize_artifacts.py",
+    "bytes": 2846,
+    "sha256": "b9030e24c48fd0a7aeb906f924c150590f17417c782e018d9e90480696265541"
+  },
+  {
+    "file": "profile-config.json",
+    "bytes": 2334,
+    "sha256": "66239f37c9bc8c3f5e4d8a7ab13bb2302f1fec122c1b52f237d1879a27db3bcb"
+  },
+  {
+    "file": "profiles-final.log",
+    "bytes": 90,
+    "sha256": "83eeddc769f168d4ac8a0b09a8955f6aff3b1929af9a918a1b73212d922786d5"
+  },
+  {
+    "file": "race.log",
+    "bytes": 4528,
+    "sha256": "3b4c38bf40824bbb1415673cdda70813b1da928675114ee18f3654b746404e0c"
+  },
+  {
+    "file": "range-race.log",
+    "bytes": 158,
+    "sha256": "a0b7a3bab4f86224d8bfe90e824181807125750343d15c4e9ebc2bccbe222730"
+  },
+  {
+    "file": "render_pr.py",
+    "bytes": 6153,
+    "sha256": "533ee31a7ecf97345cc68226d4630faea98dbb8fef934bb8c54d8eae82cdfe29"
+  },
+  {
+    "file": "render_results.py",
+    "bytes": 5306,
+    "sha256": "707ab2b3c083c7b203cf497317e242a2894ca72181373b9f44fc9f49e69b8927"
+  },
+  {
+    "file": "rerun_controls.py",
+    "bytes": 1447,
+    "sha256": "43337af84405591fc4525a18c224b50965c4871642115c0cceedc832f5fd1bee"
+  },
+  {
+    "file": "restored-matrix.log",
+    "bytes": 1192,
+    "sha256": "5d987fca0493868792c3d41585a8728c67b1a7905f567290856637c0a7398c91"
+  },
+  {
+    "file": "run.py",
+    "bytes": 4344,
+    "sha256": "2859cd97fd08bb98e715d0440330ad7d97f4b6540f7f2c28f98fc9704974ab3b"
+  },
+  {
+    "file": "s3-verification.json",
+    "bytes": 57253,
+    "sha256": "080bda7676096131eb258d324d14466af986874c7e3f2c18d62e28127a442985"
+  },
+  {
+    "file": "samples.jsonl",
+    "bytes": 122933,
+    "sha256": "382e4546f5a528e1a66c505c816b8a2286a341d2ceced0166c42358fb51209b8"
+  },
+  {
+    "file": "source-manifest.json",
+    "bytes": 69473,
+    "sha256": "9abc62b669ab2ec7de1262752a7e964aedc90cb58ff72f4d676a8a8be50671fc"
+  },
+  {
+    "file": "summarize_all_formats.py",
+    "bytes": 4382,
+    "sha256": "e7c9def2439c4566579277961717bc94f3f62ae48a31d0025a4724be7c87569d"
+  },
+  {
+    "file": "summary.json",
+    "bytes": 33292,
+    "sha256": "30efe2d0894aa2c4e83e7201f5f5219ce0b6fd1f0f491ddf7cc55638284708cb"
+  },
+  {
+    "file": "superseded-2m-controls.jsonl",
+    "bytes": 82278,
+    "sha256": "b307129b9aa2bbd6dc504d7ac807fe303ac0aacb43733ae62b686be854760ccd"
+  },
+  {
+    "file": "superseded-interrupted-group.jsonl",
+    "bytes": 1575,
+    "sha256": "ef49bbdcf53650b569fabcdceda8a50cab017fdafe50a11657802ab622794ab5"
+  },
+  {
+    "file": "superseded-reference-options.jsonl",
+    "bytes": 36142,
+    "sha256": "1224853b3f1483cf8706cec820e33cd809801ba67c991d3aa6c073e4f050418a"
+  },
+  {
+    "file": "superseded-scan-only-after.jsonl",
+    "bytes": 28242,
+    "sha256": "f43bed6e32e3e069f2b677992fb47ca326aed0ae5de83cd2a9872bdcffe93868"
+  },
+  {
+    "file": "tests-final.log",
+    "bytes": 4528,
+    "sha256": "7553163f9cf1124252fd877a35703f21227d33215f03b43370dd0eec0e606897"
+  },
+  {
+    "file": "tests.log",
+    "bytes": 4528,
+    "sha256": "ff72cfa22c90155f5dc4bbd8f660b2102cc43959082a04be600e94128d1f654a"
+  },
+  {
+    "file": "validation.json",
+    "bytes": 301,
+    "sha256": "1ea5e808e32c500d802524e8d7bd1b7b48a71f4b991f0cf3d2d3619b939593c9"
+  }
+]

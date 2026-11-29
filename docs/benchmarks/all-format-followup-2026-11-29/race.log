@@ -1,0 +1,74 @@
+?   	github.com/steamwo/fssql/cmd/aggregate-compat	[no test files]
+?   	github.com/steamwo/fssql/cmd/aggregate-metrics	[no test files]
+?   	github.com/steamwo/fssql/cmd/format-metrics	[no test files]
+?   	github.com/steamwo/fssql/cmd/kernel-demo	[no test files]
+?   	github.com/steamwo/fssql/cmd/parquet-scan	[no test files]
+?   	github.com/steamwo/fssql/cmd/vector-metrics	[no test files]
+ok  	github.com/steamwo/fssql/examples/quickstart	1.361s
+ok  	github.com/steamwo/fssql/internal/catalog	1.014s
+ok  	github.com/steamwo/fssql/internal/core/memory	1.012s
+ok  	github.com/steamwo/fssql/internal/core/stats	1.007s
+ok  	github.com/steamwo/fssql/internal/core/types	1.008s
+ok  	github.com/steamwo/fssql/internal/core/vector	1.014s
+ok  	github.com/steamwo/fssql/internal/demo/kernel	8.538s
+ok  	github.com/steamwo/fssql/internal/execution/aggregate	1.668s
+ok  	github.com/steamwo/fssql/internal/execution/blocking	1.009s
+ok  	github.com/steamwo/fssql/internal/execution/distinct	1.222s
+ok  	github.com/steamwo/fssql/internal/execution/expression	1.176s
+ok  	github.com/steamwo/fssql/internal/execution/hash	1.103s
+ok  	github.com/steamwo/fssql/internal/execution/join	4.669s
+ok  	github.com/steamwo/fssql/internal/execution/lowering	1.013s
+ok  	github.com/steamwo/fssql/internal/execution/pipeline	1.076s
+ok  	github.com/steamwo/fssql/internal/execution/result	1.044s
+ok  	github.com/steamwo/fssql/internal/execution/scheduler	1.019s
+ok  	github.com/steamwo/fssql/internal/execution/sort	4.341s
+ok  	github.com/steamwo/fssql/internal/execution/sqltransform	1.030s
+?   	github.com/steamwo/fssql/internal/format/compression/internalzstd	[no test files]
+ok  	github.com/steamwo/fssql/internal/export	3.498s
+ok  	github.com/steamwo/fssql/internal/format/compression	1.015s
+ok  	github.com/steamwo/fssql/internal/format/csv	1.761s
+ok  	github.com/steamwo/fssql/internal/format/json	1.754s
+ok  	github.com/steamwo/fssql/internal/format/parquet	1.133s
+ok  	github.com/steamwo/fssql/internal/format/scan	1.011s
+ok  	github.com/steamwo/fssql/internal/function	1.013s
+ok  	github.com/steamwo/fssql/internal/introspection	1.008s
+ok  	github.com/steamwo/fssql/internal/optimizer	1.013s
+ok  	github.com/steamwo/fssql/internal/planner	1.090s
+ok  	github.com/steamwo/fssql/internal/profile	1.019s
+ok  	github.com/steamwo/fssql/internal/query	1.067s
+ok  	github.com/steamwo/fssql/internal/resource	1.015s
+ok  	github.com/steamwo/fssql/internal/security	1.010s
+ok  	github.com/steamwo/fssql/internal/semantics	1.010s
+ok  	github.com/steamwo/fssql/internal/server	1.595s
+?   	github.com/steamwo/fssql/internal/sql/ast	[no test files]
+ok  	github.com/steamwo/fssql/internal/session	1.495s
+ok  	github.com/steamwo/fssql/internal/settings	1.009s
+ok  	github.com/steamwo/fssql/internal/sql/binder	1.018s
+ok  	github.com/steamwo/fssql/internal/sql/lexer	1.010s
+ok  	github.com/steamwo/fssql/internal/sql/parser	1.014s
+ok  	github.com/steamwo/fssql/internal/storage/asyncio	1.009s
+ok  	github.com/steamwo/fssql/internal/storage/fileset	1.011s
+ok  	github.com/steamwo/fssql/internal/storage/local	1.030s
+ok  	github.com/steamwo/fssql/internal/storage/objectview	1.203s
+?   	github.com/steamwo/fssql/internal/storage/remote/filetest	[no test files]
+ok  	github.com/steamwo/fssql/internal/storage/remote	4.111s
+ok  	github.com/steamwo/fssql/internal/storage/remote/ftp	1.151s
+ok  	github.com/steamwo/fssql/internal/storage/remote/http	1.243s
+?   	github.com/steamwo/fssql/internal/storage/remote/s3/s3test	[no test files]
+ok  	github.com/steamwo/fssql/internal/storage/remote/s3	3.583s
+ok  	github.com/steamwo/fssql/internal/storage/remote/sftp	1.050s
+ok  	github.com/steamwo/fssql/internal/storage/remote/webdav	1.047s
+ok  	github.com/steamwo/fssql/internal/storage/temp	1.027s
+?   	github.com/steamwo/fssql/internal/tablefunc	[no test files]
+ok  	github.com/steamwo/fssql/internal/storage/vfs	1.010s
+?   	github.com/steamwo/fssql/test/interop/parquet_writer/generator	[no test files]
+?   	github.com/steamwo/fssql/test/parquetcheck	[no test files]
+?   	github.com/steamwo/fssql/tools/benchmark-100m-vectors	[no test files]
+ok  	github.com/steamwo/fssql/pkg/gosql	84.392s
+ok  	github.com/steamwo/fssql/test/compat	2.955s
+ok  	github.com/steamwo/fssql/test/fault	1.267s
+ok  	github.com/steamwo/fssql/test/interop/parquet_writer	1.040s
+ok  	github.com/steamwo/fssql/test/interop/text_formats	1.010s
+ok  	github.com/steamwo/fssql/test/kernel	1.180s
+ok  	github.com/steamwo/fssql/test/leak	1.036s
+ok  	github.com/steamwo/fssql/tools/architecture-check	1.117s

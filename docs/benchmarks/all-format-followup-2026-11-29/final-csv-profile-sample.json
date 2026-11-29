@@ -1,0 +1,22 @@
+{
+  "case": "left",
+  "path": "public-sql",
+  "source": "local",
+  "format": "csv",
+  "rows": 2000000,
+  "matched": 1000000,
+  "seconds": 0.790903887,
+  "cpu_seconds": 0.79384,
+  "allocated_bytes": 116908736,
+  "gc_cycles": 37,
+  "gc_pause_ns": 1010909,
+  "heap_before_bytes": 2988144,
+  "heap_after_bytes": 4919200,
+  "process_max_rss_bytes": 27131904,
+  "rss_end_bytes": 18419712,
+  "managed_peak_bytes": -1,
+  "managed_after_bytes": -1,
+  "fixture_managed_bytes": -1,
+  "pruning_configured": false,
+  "go_version": "go1.23.2"
+}

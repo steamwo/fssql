@@ -1,4 +1,4 @@
-# Local 100M logical-row JOIN / TopN retest
+# Local JOIN / TopN and all-format SQL benchmarks
 
 This Linux diagnostic harness builds unchanged against both the baseline
 `00f4f56295a5d89619ed64eea4030cae3daa8c8b` and PR #81's engine commit
@@ -89,3 +89,56 @@ measurements are reported as `-1`, not as zero usage.
 RSS is the process high-water mark, including fixture setup; Go allocation and
 GC counters cover only the timed query. The fixture and operator have separate
 managed scopes. Every sample validates its output and operator/temp cleanup.
+
+## Physical-file scans in all four formats
+
+The public SQL mode also covers CSV, JSON arrays, NDJSON and Parquet. The
+shared execution changes apply to every reader; format-specific scan changes
+are measured separately. The prepared manifest contains 50 shards of 2M rows
+per format. This mode reads physical files directly, without the seed-repeat
+fixture used by the operator benchmark above.
+
+```sh
+GOMAXPROCS=1 GOGC=100 GOMEMLIMIT=off ./after \
+  -source local -format csv -case inner
+GOMAXPROCS=1 GOGC=100 GOMEMLIMIT=off ./after \
+  -source s3 -format json -case left
+./after -source local -format ndjson -case inner \
+  -file-pattern part-00000 -sql-rows 2000000
+```
+
+`-file-pattern` selects basenames without the format extension; its default
+`part-*` reads all 100M rows. `-sql-rows` is the expected physical row count,
+used to validate COUNT/SUM or COUNT/matched. The generated dimension contains
+1,000 rows for INNER or 500 rows for LEFT. Every format uses `id % 1000` as the
+probe key. The native memory and JOIN resident budgets are 256 MiB, with a
+1 GiB temporary-storage quota. CSV uses the known manifest schema; the current
+public JSON/NDJSON API infers its schema.
+
+`duck_files.py` accepts the corresponding long options:
+
+```sh
+/workspace/.fssql-dev/duckdb-venv/bin/python \
+  tools/benchmark-100m-vectors/duck_files.py \
+  --source local --format csv --case inner
+```
+
+The DuckDB reference uses one thread and 256 MiB memory. Text readers receive
+the known manifest schema, JSON uses array format, and CSV uses the known
+comma/header dialect with a 1 MiB buffer. `preserve_insertion_order=false`
+matches these unordered aggregate queries. The explicit schema/buffer options
+avoid inference/default-buffer OOM on the complete input within the unchanged
+memory limit. This differs from native JSON/NDJSON inference and must be
+disclosed when comparing end-to-end times. S3 setup uses the same environment
+credentials as the native harness, without printing them.
+
+Optional `-profile-prefix /path/prefix` writes query CPU and before/after heap
+profiles. Subtract the before heap from the after heap for cumulative allocation
+analysis. Collect profiles separately from formal timing samples.
+
+The [all-format report](../../docs/all-format-scan-join-followup.md) records
+the final revisions, commands, budgets, baseline failures and complete raw
+samples. Its 2M control uses one warmup and three measured fresh processes;
+the 100M local/S3 matrix is a single full-scale diagnostic per configuration,
+not a repeated-sample median. The original operator results above remain a
+separate workload.

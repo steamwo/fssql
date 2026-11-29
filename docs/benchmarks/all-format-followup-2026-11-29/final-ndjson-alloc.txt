@@ -1,0 +1,37 @@
+File: after
+Type: alloc_space
+Time: Nov 29, 2026 at 12:25pm (CST)
+Showing nodes accounting for 389.96MB, 97.30% of 400.78MB total
+Dropped 69 nodes (cum <= 2MB)
+Showing top 30 nodes out of 78
+      flat  flat%   sum%        cum   cum%
+  245.64MB 61.29% 61.29%   245.64MB 61.29%  github.com/steamwo/fssql/internal/core/memory.DefaultAllocator
+  124.56MB 31.08% 92.37%   124.56MB 31.08%  github.com/steamwo/fssql/internal/format/json.FrameNDJSON
+    4.50MB  1.12% 93.49%     4.50MB  1.12%  github.com/steamwo/fssql/internal/format/json.cloneNode
+       4MB     1% 94.49%        4MB     1%  github.com/steamwo/fssql/internal/format/json.inferValue
+    3.50MB  0.87% 95.36%     3.50MB  0.87%  github.com/steamwo/fssql/internal/core/vector.NewNullConstant (inline)
+    3.50MB  0.87% 96.24%     3.50MB  0.87%  os.lstatNolog
+    1.76MB  0.44% 96.68%     2.86MB  0.71%  compress/flate.NewWriter (inline)
+    1.50MB  0.37% 97.05%   246.64MB 61.54%  github.com/steamwo/fssql/internal/core/memory.(*BufferManager).Allocate
+    0.50MB  0.12% 97.18%   360.07MB 89.84%  github.com/steamwo/fssql/internal/format/json.(*NDJSONSource).runJob
+    0.50MB  0.12% 97.30%   215.82MB 53.85%  github.com/steamwo/fssql/internal/format/json.(*NDJSONSource).read
+         0     0% 97.30%     2.86MB  0.71%  compress/gzip.(*Writer).Write
+         0     0% 97.30%     6.69MB  1.67%  database/sql.(*DB).QueryContext
+         0     0% 97.30%     6.69MB  1.67%  database/sql.(*DB).QueryContext.func1
+         0     0% 97.30%     6.69MB  1.67%  database/sql.(*DB).QueryRow
+         0     0% 97.30%     6.69MB  1.67%  database/sql.(*DB).QueryRowContext (inline)
+         0     0% 97.30%     6.69MB  1.67%  database/sql.(*DB).query
+         0     0% 97.30%     6.69MB  1.67%  database/sql.(*DB).queryDC
+         0     0% 97.30%     6.69MB  1.67%  database/sql.(*DB).queryDC.func1
+         0     0% 97.30%     6.69MB  1.67%  database/sql.(*DB).retry
+         0     0% 97.30%     6.69MB  1.67%  database/sql.ctxDriverQuery
+         0     0% 97.30%     7.22MB  1.80%  database/sql.withLock
+         0     0% 97.30%       34MB  8.48%  github.com/steamwo/fssql/internal/core/vector.NewFlat
+         0     0% 97.30%    23.31MB  5.82%  github.com/steamwo/fssql/internal/execution/expression.(*Executor).ExecuteSQL
+         0     0% 97.30%    23.31MB  5.82%  github.com/steamwo/fssql/internal/execution/expression.(*Executor).executeSQLBigIntBinary
+         0     0% 97.30%    23.31MB  5.82%  github.com/steamwo/fssql/internal/execution/expression.(*Executor).executeSQLBinary
+         0     0% 97.30%     4.66MB  1.16%  github.com/steamwo/fssql/internal/execution/lowering.(*Builder).Build
+         0     0% 97.30%     4.66MB  1.16%  github.com/steamwo/fssql/internal/execution/lowering.(*Builder).buildJoinAware
+         0     0% 97.30%     4.66MB  1.16%  github.com/steamwo/fssql/internal/execution/lowering.(*Builder).lowerJoinPipeline
+         0     0% 97.30%     4.66MB  1.16%  github.com/steamwo/fssql/internal/execution/lowering.(*Builder).lowerNode
+         0     0% 97.30%   384.38MB 95.91%  github.com/steamwo/fssql/internal/execution/pipeline.(*Pipeline).Run.func1

@@ -2,6 +2,8 @@
 
 本页保留引擎 commit `0c6f45d` 的复测结果。之后参照 DuckDB vector executor 增加的表达式优化，以及新一轮完整 SQL 对照，见 [源码对照与后续复测](duckdb-vector-execution-followup.md)。
 
+后续覆盖 CSV、JSON、NDJSON、Parquet 的完整本地 / S3 scan / JOIN 优化，见 [全格式后续报告](all-format-scan-join-followup.md)。
+
 **优化有效，但收益要按路径区分。** 在完整 1 亿逻辑行上，保持相同输出和 scalar consumer 的内存 JOIN 提速 4.56× / 4.87×；生产 Stable JOIN + global aggregate 提速 1.44× / 1.33×。JOIN 累计分配降到不足 0.3 MiB，计时期间不再触发 GC。完整 Parquet SQL 的收益较小，扫描/表达式路径仍产生约 4.2 GiB 累计分配。
 
 本报告来自本地容器实跑，不使用 GitHub Actions 性能数字。算子测试共 180 次独立进程运行：20 个配置组，每组 2 次预热和 7 次正式样本。另有 12 项本地/S3 物理输入 SQL 单次诊断，全部通过结果校验。

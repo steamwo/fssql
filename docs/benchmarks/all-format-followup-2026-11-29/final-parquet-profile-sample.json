@@ -1,0 +1,22 @@
+{
+  "case": "left",
+  "path": "public-sql",
+  "source": "local",
+  "format": "parquet",
+  "rows": 100000000,
+  "matched": 50000000,
+  "seconds": 4.103950804,
+  "cpu_seconds": 4.1150970000000004,
+  "allocated_bytes": 3174725872,
+  "gc_cycles": 332,
+  "gc_pause_ns": 4365679,
+  "heap_before_bytes": 2997232,
+  "heap_after_bytes": 36527256,
+  "process_max_rss_bytes": 53231616,
+  "rss_end_bytes": 51896320,
+  "managed_peak_bytes": -1,
+  "managed_after_bytes": -1,
+  "fixture_managed_bytes": -1,
+  "pruning_configured": false,
+  "go_version": "go1.23.2"
+}

@@ -1,0 +1,37 @@
+File: after
+Type: cpu
+Time: Nov 29, 2026 at 12:25pm (CST)
+Duration: 916.07ms, Total samples = 780ms (85.15%)
+Showing nodes accounting for 780ms, 100% of 780ms total
+Showing top 30 nodes out of 46
+      flat  flat%   sum%        cum   cum%
+     200ms 25.64% 25.64%      600ms 76.92%  github.com/steamwo/fssql/internal/format/csv.decodeRows
+     190ms 24.36% 50.00%      230ms 29.49%  github.com/steamwo/fssql/internal/format/csv.(*Machine).advanceData
+      90ms 11.54% 61.54%      120ms 15.38%  github.com/steamwo/fssql/internal/format/csv.decodeRows.func3
+      50ms  6.41% 67.95%      100ms 12.82%  bytes.IndexAny
+      40ms  5.13% 73.08%       40ms  5.13%  github.com/steamwo/fssql/internal/format/csv.(*Machine).Step
+      40ms  5.13% 78.21%       40ms  5.13%  github.com/steamwo/fssql/internal/format/csv.csvHasZero (inline)
+      30ms  3.85% 82.05%       30ms  3.85%  bytes.(*asciiSet).contains (inline)
+      20ms  2.56% 84.62%       20ms  2.56%  bytes.makeASCIISet (inline)
+      20ms  2.56% 87.18%       30ms  3.85%  github.com/steamwo/fssql/internal/execution/join.(*ExternalHashJoin).probeDenseIntegers
+      10ms  1.28% 88.46%       10ms  1.28%  github.com/steamwo/fssql/internal/core/memory.(*Buffer).Bytes
+      10ms  1.28% 89.74%       10ms  1.28%  github.com/steamwo/fssql/internal/execution/expression.int64ModuloBatch
+      10ms  1.28% 91.03%       10ms  1.28%  github.com/steamwo/fssql/internal/execution/join.denseIntegerKey (inline)
+      10ms  1.28% 92.31%       10ms  1.28%  github.com/steamwo/fssql/internal/format/csv.LexEvent.Has (inline)
+      10ms  1.28% 93.59%       30ms  3.85%  github.com/steamwo/fssql/internal/format/csv.decodeField
+      10ms  1.28% 94.87%       10ms  1.28%  indexbytebody
+      10ms  1.28% 96.15%       10ms  1.28%  runtime.memclrNoHeapPointers
+      10ms  1.28% 97.44%       10ms  1.28%  runtime.nextFreeFast
+      10ms  1.28% 98.72%       10ms  1.28%  runtime.slicebytetostring
+      10ms  1.28%   100%       10ms  1.28%  strconv.ParseInt
+         0     0%   100%       10ms  1.28%  bytes.IndexByte
+         0     0%   100%       10ms  1.28%  github.com/steamwo/fssql/internal/core/memory.(*BufferManager).Allocate
+         0     0%   100%       10ms  1.28%  github.com/steamwo/fssql/internal/core/memory.DefaultAllocator
+         0     0%   100%       10ms  1.28%  github.com/steamwo/fssql/internal/core/vector.(*Vector).SetInt64
+         0     0%   100%       10ms  1.28%  github.com/steamwo/fssql/internal/core/vector.NewFlat
+         0     0%   100%       30ms  3.85%  github.com/steamwo/fssql/internal/execution/expression.(*Executor).ExecuteSQL
+         0     0%   100%       30ms  3.85%  github.com/steamwo/fssql/internal/execution/expression.(*Executor).executeSQLBigIntBinary
+         0     0%   100%       30ms  3.85%  github.com/steamwo/fssql/internal/execution/expression.(*Executor).executeSQLBinary
+         0     0%   100%       10ms  1.28%  github.com/steamwo/fssql/internal/execution/expression.(*Executor).executeSQLCast
+         0     0%   100%       10ms  1.28%  github.com/steamwo/fssql/internal/execution/expression.(*Executor).executeSQLLiteral
+         0     0%   100%       30ms  3.85%  github.com/steamwo/fssql/internal/execution/join.(*ExternalHashJoin).probeChunk

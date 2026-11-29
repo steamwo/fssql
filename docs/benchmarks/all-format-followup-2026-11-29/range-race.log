@@ -1,0 +1,3 @@
+ok  	github.com/steamwo/fssql/internal/optimizer	1.014s
+ok  	github.com/steamwo/fssql/internal/session	1.539s
+ok  	github.com/steamwo/fssql/pkg/gosql	83.683s

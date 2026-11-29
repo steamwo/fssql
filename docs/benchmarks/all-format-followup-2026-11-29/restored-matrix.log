@@ -1,0 +1,31 @@
+START 100m json s3 left after 0
+PASS 100m json s3 left after 0 170.259
+START 100m json s3 left before 0
+PASS 100m json s3 left before 0 201.233
+START 100m json s3 left duckdb 0
+PASS 100m json s3 left duckdb 0 50.273
+START 100m ndjson local inner before 0
+PASS 100m ndjson local inner before 0 162.094
+START 100m ndjson local inner duckdb 0
+PASS 100m ndjson local inner duckdb 0 38.888
+START 100m ndjson local inner after 0
+PASS 100m ndjson local inner after 0 135.791
+START 100m ndjson local left after 0
+PASS 100m ndjson local left after 0 136.903
+START 100m ndjson local left before 0
+PASS 100m ndjson local left before 0 154.448
+START 100m ndjson local left duckdb 0
+PASS 100m ndjson local left duckdb 0 37.67
+START 100m ndjson s3 inner before 0
+PASS 100m ndjson s3 inner before 0 206.687
+START 100m ndjson s3 inner duckdb 0
+PASS 100m ndjson s3 inner duckdb 0 45.108
+START 100m ndjson s3 inner after 0
+PASS 100m ndjson s3 inner after 0 177.885
+START 100m ndjson s3 left before 0
+PASS 100m ndjson s3 left before 0 204.227
+START 100m ndjson s3 left after 0
+PASS 100m ndjson s3 left after 0 179.295
+START 100m ndjson s3 left duckdb 0
+PASS 100m ndjson s3 left duckdb 0 43.484
+ALL COMPLETE 144

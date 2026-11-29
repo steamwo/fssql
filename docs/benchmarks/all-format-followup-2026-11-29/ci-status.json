@@ -1,0 +1,39 @@
+{
+  "core_commit": "ed46e88880a8c876f1f5143e7ac1342b2440603c",
+  "reference_harness_commit": "d7c897865836fd49519c05b3e79f89f8ad0b979a",
+  "core_jobs": [
+    {
+      "name": "linux_go_race_architecture",
+      "conclusion": "success",
+      "url": "https://github.com/steamwo/fssql/actions/runs/46206359959/job/141169852673"
+    },
+    {
+      "name": "duckdb_differential",
+      "conclusion": "success",
+      "url": "https://github.com/steamwo/fssql/actions/runs/46206359959/job/141169852423"
+    },
+    {
+      "name": "windows_go",
+      "conclusion": "failure",
+      "url": "https://github.com/steamwo/fssql/actions/runs/46206359959/job/141169852657"
+    }
+  ],
+  "reference_jobs": [
+    {
+      "name": "linux_go_race_architecture",
+      "conclusion": "success",
+      "url": "https://github.com/steamwo/fssql/actions/runs/46222839614/job/141221196881"
+    },
+    {
+      "name": "duckdb_differential",
+      "conclusion": "success",
+      "url": "https://github.com/steamwo/fssql/actions/runs/46222839614/job/141221197225"
+    },
+    {
+      "name": "windows_go",
+      "conclusion": "failure",
+      "url": "https://github.com/steamwo/fssql/actions/runs/46222839614/job/141221197141"
+    }
+  ],
+  "note": "Windows local path/root failures predate these changes; not an all-green CI claim."
+}
