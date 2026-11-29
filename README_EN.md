@@ -26,7 +26,7 @@ The current priority is read-only querying, transformation, and reliable export.
 
 ## Quick start
 
-Go 1.22 or later is required.
+Go 1.22 is the minimum; use a maintained stable Go release for production builds. CI covers full tests, race checks, and DuckDB differential tests with stable Go on Linux, Windows, and macOS, plus Go 1.22.12 compatibility checks on Linux and Windows. Newer macOS loaders can reject binaries produced by the old Go 1.22 linker (`missing LC_UUID`); use stable Go on those systems.
 
 ```sh
 go get github.com/steamwo/fssql/pkg/gosql

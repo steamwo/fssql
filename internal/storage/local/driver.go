@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,7 +20,8 @@ import (
 
 // Driver exposes local files only below one explicitly configured root.
 type Driver struct {
-	root string
+	root           string // Resolved boundary used for all physical access checks.
+	configuredRoot string // Preserve the caller's path namespace for file URIs.
 }
 
 func NewDriver(root string) (*Driver, error) {
@@ -41,7 +43,7 @@ func NewDriver(root string) (*Driver, error) {
 	if !info.IsDir() {
 		return nil, fmt.Errorf("local: root is not a directory: %q", root)
 	}
-	return &Driver{root: filepath.Clean(resolved)}, nil
+	return &Driver{root: filepath.Clean(resolved), configuredRoot: clean}, nil
 }
 
 func (d *Driver) Scheme() string { return "file" }
@@ -142,7 +144,12 @@ func (d *Driver) WalkList(ctx context.Context, u vfs.URI, prefix string, visit f
 	if u.Host != "" && !strings.EqualFold(u.Host, "localhost") {
 		return fmt.Errorf("local: file URI host is not local: %q", u.Host)
 	}
-	prefix = strings.TrimPrefix(filepath.ToSlash(prefix), "/")
+	prefix = filepath.ToSlash(prefix)
+	// ObjectKey retains one leading slash for UNC paths (file:////server/share).
+	if !strings.HasPrefix(filepath.ToSlash(filepath.VolumeName(d.root)), "//") {
+		prefix = strings.TrimPrefix(prefix, "/")
+	}
+	displayRoot := d.listingRoot(prefix)
 	return filepath.WalkDir(d.root, func(p string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -156,7 +163,11 @@ func (d *Driver) WalkList(ctx context.Context, u vfs.URI, prefix string, visit f
 			}
 			return nil
 		}
-		entryURI, err := URIFromPath(p)
+		rel, err := filepath.Rel(d.root, p)
+		if err != nil {
+			return err
+		}
+		entryURI, err := URIFromPath(filepath.Join(displayRoot, rel))
 		if err != nil {
 			return err
 		}
@@ -305,14 +316,14 @@ func (d *Driver) localPath(u vfs.URI, mustExist bool) (string, error) {
 		return "", fmt.Errorf("local: file URI host is not local: %q", u.Host)
 	}
 	p := filepath.FromSlash(u.Path)
-	if vol := filepath.VolumeName(p); vol == "" && len(p) >= 3 && p[0] == filepath.Separator && p[2] == ':' {
+	if vol := filepath.VolumeName(p); runtime.GOOS == "windows" && vol == "" && len(p) >= 3 && p[0] == filepath.Separator && p[2] == ':' {
 		p = p[1:]
 	}
 	if !filepath.IsAbs(p) {
 		return "", fmt.Errorf("local: file URI path must be absolute: %s", u.String())
 	}
 	p = filepath.Clean(p)
-	if !withinRoot(d.root, p) {
+	if !d.withinRootNamespace(p) {
 		return "", fmt.Errorf("local: path escapes configured root: %s", u.String())
 	}
 	resolved, err := filepath.EvalSymlinks(p)
@@ -324,6 +335,13 @@ func (d *Driver) localPath(u vfs.URI, mustExist bool) (string, error) {
 	}
 	if !errors.Is(err, os.ErrNotExist) || mustExist {
 		return "", err
+	}
+	// A missing symlink target is not a new file. Opening the original
+	// dangling link could otherwise create an object outside the root.
+	if _, linkErr := os.Lstat(p); linkErr == nil {
+		return "", err
+	} else if !errors.Is(linkErr, os.ErrNotExist) {
+		return "", linkErr
 	}
 	parent, parentErr := filepath.EvalSymlinks(filepath.Dir(p))
 	if parentErr != nil {

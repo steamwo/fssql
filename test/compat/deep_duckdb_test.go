@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -329,12 +330,16 @@ func TestDuckDBDeepDifferential(t *testing.T) {
 		t.Fatalf("DuckDB results=%d want=%d", len(reference.Results), len(cases))
 	}
 
-	// SampleCompatibility=duckdb 让 reservoir/系统采样按参考引擎的顺序语义执行。
+	// Match the reference wheel's C++ random-distribution implementation.
+	sampleProfile := "duckdb"
+	if runtime.GOOS == "windows" {
+		sampleProfile = "duckdb-msvc"
+	}
 	db, err := gosql.OpenSQLDB(gosql.Config{
 		MemoryLimitBytes:       64 << 20,
 		TempLimitBytes:         128 << 20,
 		SpillMemoryBudgetBytes: 2 << 20,
-		SampleCompatibility:    "duckdb",
+		SampleCompatibility:    sampleProfile,
 		TableFunctions:         []gosql.TableFunction{batchRowsTableFunction()},
 	})
 	if err != nil {

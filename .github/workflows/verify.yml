@@ -23,21 +23,35 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest]
+        include:
+          - os: ubuntu-24.04
+            go: '1.22.12'
+          - os: windows-latest
+            go: '1.22.12'
+          - os: ubuntu-24.04
+            go: stable
+          - os: windows-latest
+            go: stable
+          - os: macos-latest
+            go: stable
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.22.12'
+          go-version: ${{ matrix.go }}
       - run: go test -count=1 ./...
       - run: go run ./tools/architecture-check
-      - if: runner.os == 'Linux'
-        run: go test -race -count=1 ./...
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
 
   duckdb:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
@@ -45,7 +59,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.22.12'
+          go-version: stable
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'

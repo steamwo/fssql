@@ -26,7 +26,9 @@ fssql **不以替代 DuckDB 或成为通用数据库为目标**。DuckDB 在项�
 
 ## 快速开始
 
-需要 Go 1.22 或更高版本。在已有 Go module 中添加依赖：
+最低版本为 Go 1.22；生产构建建议使用受维护的稳定版 Go。CI 在 Linux、Windows、macOS 上覆盖稳定版 Go 的完整测试、race 和 DuckDB 差分，并在 Linux/Windows 上额外检查 Go 1.22.12。较新的 macOS 加载器可能拒绝旧 Go 1.22 链接器生成的程序（`missing LC_UUID`）；这类系统请使用稳定版 Go。
+
+在已有 Go module 中添加依赖：
 
 ```sh
 go get github.com/steamwo/fssql/pkg/gosql
