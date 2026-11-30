@@ -1,0 +1,49 @@
+{
+  "compatibility_status": "PARTIAL: one known error-behavior difference; do not claim complete DuckDB equivalence",
+  "branch": "main",
+  "base_commit": "148393248a2a4b7d0883b525f45bab263a45511c",
+  "reference": "DuckDB 2.0.0",
+  "matrix": {
+    "cases": 83,
+    "configurations": 4,
+    "comparisons": 332,
+    "passed": 332,
+    "failed": 0,
+    "skipped": 0,
+    "expected_overflow_comparisons": 8
+  },
+  "unsupported_forms_verified": 9,
+  "known_differences": 1,
+  "known_difference_id": "DECIMAL-INTERMEDIATE-OVERFLOW",
+  "full_gate": {
+    "passed": [
+      "TestDuckDBDeepDifferential",
+      "TestDuckDBFileInterop",
+      "TestParquetZSTDFileInterop",
+      "TestDuckDBParquetTypeInterop",
+      "TestDuckDBReferenceMatchesDeviationRegistry",
+      "TestDuckDBDifferentialCorpus",
+      "TestDuckDBTypedWorkload",
+      "TestDuckDBTypedNumericCasts",
+      "TestDuckDBTypedSetOperations",
+      "TestDuckDBTypedBulk",
+      "TestDuckDBTypedTemporal",
+      "TestDuckDBTypedWindows",
+      "TestDuckDBWindowBoundaries"
+    ],
+    "count": 13,
+    "skipped": 0,
+    "exit_code": 0
+  },
+  "go_test_exit_code": 0,
+  "window_race_exit_code": 0,
+  "vet_exit_code": 0,
+  "architecture_check_exit_code": 0,
+  "commands": {
+    "go": "go test -count=1 ./...",
+    "duckdb": "python tools/check-duckdb.py",
+    "race": "FSSQL_REQUIRE_DUCKDB=1 go test -race -count=1 ./internal/execution/expression ./pkg/gosql ./test/compat -run 'Test.*(Window|Rank|BoundedRows)' -timeout=15m",
+    "vet": "go vet ./...",
+    "architecture": "go run ./tools/architecture-check"
+  }
+}

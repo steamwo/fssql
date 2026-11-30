@@ -220,6 +220,16 @@ ORDER BY a.id;
 SELECT id, row_number() OVER (ORDER BY id DESC) AS rn
 FROM range(3) AS t(id) ORDER BY rn;
 
+-- 并列排名：同值同名次，后续名次跳号（1、1、3）。
+SELECT id, rank() OVER (ORDER BY id % 2) AS rnk
+FROM range(3) AS t(id) ORDER BY id;
+
+-- 最近三行之和（当前行及前两行）：返回 0、1、3、6、9。
+SELECT id, sum(id) OVER (
+    ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW
+) AS rolling_sum
+FROM range(5) AS t(id) ORDER BY id;
+
 -- EXISTS 子查询：返回 id=1 和 id=2。
 SELECT a.id FROM range(4) AS a(id)
 WHERE EXISTS (SELECT 1 FROM range(1, 3) AS b(id) WHERE a.id = b.id)

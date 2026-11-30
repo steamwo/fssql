@@ -1,0 +1,41 @@
+{
+  "rows": [
+    100000,
+    1000000
+  ],
+  "cases": [
+    "scan",
+    "rank_global",
+    "rank_partition",
+    "rows2_sum",
+    "rows2_sum_count",
+    "rows128_double"
+  ],
+  "warmups": 2,
+  "samples": 7,
+  "minimum_seconds": 1.0,
+  "memory_bytes": 268435456,
+  "fssql_spill_bytes": 134217728,
+  "threads": 1,
+  "batch_rows": 2048,
+  "order_seed": 20261129,
+  "cache": "in-memory typed table; no cold-cache claim",
+  "consumption": "Go native Chunk vs Python Arrow; all batches, row counts only in timed section; keyed typed SHA-256 outside timing",
+  "measurement": "fresh process per sample; input creation and one query warmup excluded; short-query iterations run for >=1 second; process RSS peak includes imports/setup/untimed query",
+  "head": "148393248a2a4b7d0883b525f45bab263a45511c",
+  "branch": "main",
+  "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+  "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+  "cpu_max": "200000 100000",
+  "memory_max": "8589934592",
+  "binary_sha256": "691f987bdcca80e20783831920f7d0576f972a9eb7f9db9bc2324d8d56411da0",
+  "queries": {
+    "scan": "SELECT id,amount AS value FROM bench_input",
+    "rank_global": "SELECT id,RANK() OVER (ORDER BY sort_key DESC NULLS LAST) AS value FROM bench_input",
+    "rank_partition": "SELECT id,RANK() OVER (PARTITION BY grp ORDER BY sort_key DESC NULLS LAST) AS value FROM bench_input",
+    "rows2_sum": "SELECT id,SUM(amount) OVER (PARTITION BY grp ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS value FROM bench_input",
+    "rows2_sum_count": "SELECT id,SUM(amount) OVER (PARTITION BY grp ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS value,COUNT(*) OVER (PARTITION BY grp ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS n FROM bench_input",
+    "rows128_double": "SELECT id,SUM(damount) OVER (PARTITION BY grp ORDER BY id ROWS BETWEEN 128 PRECEDING AND CURRENT ROW) AS value FROM bench_input"
+  },
+  "setup_template": "CREATE TEMP TABLE bench_input AS SELECT id,id%101 AS grp,\nCASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE (id*37)%10007 END AS sort_key,\nCASE WHEN id%13=0 THEN CAST(NULL AS BIGINT) ELSE id%113-56 END AS amount,\nCAST(id%127-63 AS DOUBLE)*0.25 AS damount FROM range({rows}) t(id)"
+}

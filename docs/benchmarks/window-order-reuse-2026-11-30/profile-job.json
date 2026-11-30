@@ -1,0 +1,11 @@
+{
+  "rows": 1000000,
+  "sql": "SELECT id,SUM(amount) OVER (PARTITION BY grp ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS value,COUNT(*) OVER (PARTITION BY grp ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS n FROM bench_input",
+  "setup": "CREATE TEMP TABLE bench_input AS SELECT id,id%101 AS grp,\nCASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE (id*37)%10007 END AS sort_key,\nCASE WHEN id%13=0 THEN CAST(NULL AS BIGINT) ELSE id%113-56 END AS amount,\nCAST(id%127-63 AS DOUBLE)*0.25 AS damount FROM range(1000000) t(id)",
+  "mode": "sample",
+  "minimum_seconds": 5,
+  "temp_root": "/workspace/scratch/window-optimization-20261130/temp",
+  "memory_bytes": 268435456,
+  "spill_bytes": 134217728,
+  "cpu_profile": "/workspace/scratch/window-optimization-20261130/before.cpu.pprof"
+}

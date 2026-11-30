@@ -1,0 +1,44 @@
+{
+  "head": "148393248a2a4b7d0883b525f45bab263a45511c",
+  "branch": "main",
+  "go": "go version go1.22.12 linux/amd64",
+  "reference": "DuckDB 2.0.0",
+  "arrow": "24.0.0",
+  "python": "Python 3.12.14",
+  "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+  "cpu_max": "200000 100000",
+  "memory_max": "8589934592",
+  "environment": {
+    "GOMAXPROCS": "1",
+    "GOGC": "100",
+    "GOMEMLIMIT": "off",
+    "TZ": "UTC",
+    "OMP_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1"
+  },
+  "source_sha256": {
+    "go.mod": "860522fb3c097ab60fd6a46e55197bd21f32885b8ae126c4e6006e2feea9d0c5",
+    "go.sum": "4557a22aa18efd438048278d167c56518b35108ae1c5d925a2bb40241b4893ea",
+    "internal/planner/query_rewrite.go": "f1facd7c2b614a7cf710a96e69e555f5ca27dc4a65959bc578056f1882841b93",
+    "internal/function/query_catalog.go": "a3288e06205b96d87bcbe63783b8ff46117fa862e993f99b889515d4cd73f5cd",
+    "internal/sql/parser/parser.go": "7542045de9fe9abb9f3a75e22a81661795fb8027937ecaf2f739a3609bcc6ebb",
+    "internal/execution/expression/window_execution.go": "41126831cf28ea75c56ab709ddfd39854f150ba3ea8a8598439d127f4e13005e",
+    "internal/execution/expression/window_rows.go": "11072ffcd3c62279ae7643e693cc3d4a3555faa3f1884427210178802a35a453",
+    "tools/benchmark-windows/main.go": "fbfaded998f6a582c44e52c3cda4e3453c231febed3922e5d6dbbfdfdf77feed",
+    "tools/benchmark-windows/compare.py": "7b561a9ce369ac94714858741b40f43b686b33d81f8b98c80afafcbe9fd0198d",
+    "tools/benchmark-windows/duckdb_sample.py": "dac6a116ad1b39a09de3082b6f434e661240168ab01523d5378c63cb47674c43"
+  },
+  "command": [
+    "python",
+    "tools/benchmark-windows/compare.py",
+    "--before",
+    "/workspace/scratch/window-optimization-20261130/before",
+    "--after",
+    "/workspace/scratch/window-optimization-20261130/after",
+    "--python",
+    "/workspace/.fssql-dev/duckdb-venv/bin/python",
+    "--output",
+    "/workspace/scratch/window-optimization-20261130/paired"
+  ],
+  "exit_code": 0
+}

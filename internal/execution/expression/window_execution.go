@@ -20,6 +20,9 @@ type windowState struct {
 	partition        []ScalarValue
 	keyScratch       []ScalarValue // 复用当前行分区键；字节仅在输入向量存活期间借用。
 	rowNumber        int64
+	rank             int64
+	order            []ScalarValue
+	rows             *rowsWindowSum
 	count            int64
 	haveSum          bool
 	intSum           big.Int
@@ -32,6 +35,9 @@ var windowStates = map[*Executor]map[*binder.BoundExpression]*windowState{}
 func ReleaseWindowState(e *Executor) {
 	windowStateMu.Lock()
 	for _, state := range windowStates[e] {
+		if state.rows != nil {
+			state.rows.release()
+		}
 		if state.distinctPrevious != nil {
 			state.distinctPrevious.Release()
 			state.distinctPrevious = nil
@@ -59,6 +65,8 @@ func windowStateFor(e *Executor, expr *binder.BoundExpression) *windowState {
 type runtimeWindowSpec struct {
 	partition, order int
 	frame            string
+	preceding        int
+	bounded          bool
 }
 
 func runtimeWindowSpecOf(expr *binder.BoundExpression) (runtimeWindowSpec, error) {
@@ -82,6 +90,13 @@ func runtimeWindowSpecOf(expr *binder.BoundExpression) (runtimeWindowSpec, error
 	}
 	if s.partition < 0 || s.order < 0 {
 		return s, fmt.Errorf("expression: invalid window spec")
+	}
+	if strings.HasPrefix(s.frame, "rows:") {
+		n, err := strconv.Atoi(strings.TrimPrefix(s.frame, "rows:"))
+		if err != nil || n < 0 || n == int(^uint(0)>>1) {
+			return s, fmt.Errorf("expression: invalid ROWS frame offset")
+		}
+		s.bounded, s.preceding = true, n
 	}
 	return s, nil
 }
@@ -108,8 +123,12 @@ func (e *Executor) executeWindow(expr *binder.BoundExpression, chunk *vector.Dat
 	if len(expr.Children) < valueOffset+spec.partition+spec.order {
 		return nil, fmt.Errorf("expression: incomplete window arguments")
 	}
-	parts := make([]*vector.Vector, spec.partition)
-	for i := 0; i < spec.partition; i++ {
+	keyCount := spec.partition
+	if expr.FunctionID == function.WindowRankID {
+		keyCount += spec.order
+	}
+	parts := make([]*vector.Vector, keyCount)
+	for i := range parts {
 		v, er := e.ExecuteSQL(expr.Children[valueOffset+i], chunk)
 		if er != nil {
 			releaseScalarVectors(parts)
@@ -136,19 +155,39 @@ func (e *Executor) executeWindow(expr *binder.BoundExpression, chunk *vector.Dat
 			out.Release()
 			return nil, er
 		}
-		if !samePartition(state.partition, key) {
-			state.partition = cloneScalarValues(key)
+		if !samePartition(state.partition, key[:spec.partition]) {
+			state.partition = cloneScalarValues(key[:spec.partition])
 			state.rowNumber = 0
+			state.rank = 0
+			state.order = nil
 			state.count = 0
 			state.haveSum = false
 			state.intSum.SetInt64(0)
 			state.floatSum = 0
+			if state.rows != nil {
+				state.rows.reset()
+			}
 		}
 		switch expr.FunctionID {
 		case function.WindowRowNumberID:
 			state.rowNumber++
 			out.SetInt64(row, state.rowNumber)
+		case function.WindowRankID:
+			state.rowNumber++
+			order := key[spec.partition:]
+			if state.rowNumber == 1 || !samePartition(state.order, order) {
+				state.rank = state.rowNumber
+				state.order = cloneScalarValues(order)
+			}
+			out.SetInt64(row, state.rank)
 		case function.WindowCountID:
+			if spec.bounded {
+				if state.count < int64(spec.preceding)+1 {
+					state.count++
+				}
+				out.SetInt64(row, state.count)
+				continue
+			}
 			if spec.frame != "prefix1" {
 				out.Release()
 				return nil, fmt.Errorf("expression: COUNT window must be rewritten or use supported prefix frame")
@@ -156,6 +195,22 @@ func (e *Executor) executeWindow(expr *binder.BoundExpression, chunk *vector.Dat
 			out.SetInt64(row, state.count)
 			state.count++
 		case function.WindowSumID:
+			if spec.bounded {
+				if state.rows == nil {
+					state.rows = &rowsWindowSum{}
+				}
+				if err := state.rows.push(e, state, values, row, spec.preceding+1); err != nil {
+					out.Release()
+					return nil, err
+				}
+				if state.rows.valid == 0 {
+					out.SetNull(row)
+				} else if err := writeAccumulator(out, row, expr.Type, state); err != nil {
+					out.Release()
+					return nil, err
+				}
+				continue
+			}
 			if spec.frame != "prefix1" {
 				out.Release()
 				return nil, fmt.Errorf("expression: SUM window must be rewritten or use supported prefix frame")
@@ -282,6 +337,9 @@ func writeAccumulator(dst *vector.Vector, row int, t types.LogicalType, s *windo
 		dst.SetInt128(row, v)
 		return nil
 	case types.Decimal:
+		if !decimalIntegerFitsWidth(&s.intSum, t.Decimal.Width) {
+			return fmt.Errorf("expression: SUM window decimal overflow")
+		}
 		v, ok := types.Int128FromBig(&s.intSum)
 		if !ok {
 			return fmt.Errorf("expression: SUM window decimal overflow")

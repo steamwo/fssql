@@ -1,0 +1,51 @@
+{
+  "branch": "main",
+  "head": "148393248a2a4b7d0883b525f45bab263a45511c",
+  "origin_main": "148393248a2a4b7d0883b525f45bab263a45511c",
+  "source_changes_sha256": "0caaaecba627636f250e77fd08b9fe97336b1cac82aadd3fc205b624cc3b7153",
+  "corpus_sha256": "0e84265dcb4af54e0738db51b7bc1cd7f9d5656a26b04786e03e1b028185f320",
+  "go": "go version go1.22.12 linux/amd64",
+  "python": "Python 3.12.14",
+  "reference": "DuckDB 2.0.0",
+  "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+  "cpu_count": 3,
+  "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+  "memory_total": "10207480 kB",
+  "timezone": "UTC",
+  "locale": "C.UTF-8",
+  "configs": [
+    {
+      "workers": 1,
+      "spill_bytes": 2097152,
+      "memory_bytes": 67108864,
+      "temp_bytes": 134217728
+    },
+    {
+      "workers": 1,
+      "spill_bytes": 1,
+      "memory_bytes": 67108864,
+      "temp_bytes": 134217728
+    },
+    {
+      "workers": 4,
+      "spill_bytes": 2097152,
+      "memory_bytes": 67108864,
+      "temp_bytes": 134217728
+    },
+    {
+      "workers": 4,
+      "spill_bytes": 1,
+      "memory_bytes": 67108864,
+      "temp_bytes": 134217728
+    }
+  ],
+  "random_seeds": [
+    3,
+    17,
+    42,
+    101,
+    991
+  ],
+  "cgroup_cpu.max": "200000 100000",
+  "cgroup_memory.max": "8589934592"
+}

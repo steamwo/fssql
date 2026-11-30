@@ -222,6 +222,10 @@ func TestDuckDBTypedTemporal(t *testing.T) {
 }
 
 func runTypedWorkload(t *testing.T, defaultPath string) {
+	runTypedWorkloadConfig(t, defaultPath, 1, 2<<20, compareTyped)
+}
+
+func runTypedWorkloadConfig(t *testing.T, defaultPath string, workers int, spill int64, compare func(typedResult, typedResult, bool, string) error) {
 	if os.Getenv("FSSQL_REQUIRE_DUCKDB") != "1" {
 		t.Skip("set FSSQL_REQUIRE_DUCKDB=1 in the acceptance gate")
 	}
@@ -289,8 +293,9 @@ func runTypedWorkload(t *testing.T, defaultPath string) {
 	if closeErr != nil {
 		t.Fatal(closeErr)
 	}
-	environment := workloadEnvironment{FixtureSHA256: fixtures.sha256(), ReferenceVersion: reference.DuckDBVersion, GoVersion: runtime.Version(), Platform: runtime.GOOS + "/" + runtime.GOARCH, BinarySHA256: hex.EncodeToString(hash.Sum(nil)), CorpusSHA256: fmt.Sprintf("%x", sha256.Sum256(corpus)), Config: "workers:1,memory:64MiB,temp:128MiB,spill:2MiB,timezone:UTC"}
-	db, err := gosql.OpenSQLDB(gosql.Config{LocalFiles: fixtures.localConfig(), MemoryLimitBytes: 64 << 20, TempLimitBytes: 128 << 20, SpillMemoryBudgetBytes: 2 << 20, TableFunctions: []gosql.TableFunction{batchRowsTableFunction()}})
+	environment := workloadEnvironment{FixtureSHA256: fixtures.sha256(), ReferenceVersion: reference.DuckDBVersion, GoVersion: runtime.Version(), Platform: runtime.GOOS + "/" + runtime.GOARCH, BinarySHA256: hex.EncodeToString(hash.Sum(nil)), CorpusSHA256: fmt.Sprintf("%x", sha256.Sum256(corpus)), Config: fmt.Sprintf("workers:%d,memory:64MiB,temp:128MiB,spill:%d,timezone:UTC", workers, spill)}
+	tempDir := t.TempDir()
+	db, err := gosql.OpenSQLDB(gosql.Config{LocalFiles: fixtures.localConfig(), MemoryLimitBytes: 64 << 20, TempLimitBytes: 128 << 20, SpillMemoryBudgetBytes: spill, Workers: workers, TempDir: tempDir, ManifestDir: t.TempDir(), TableFunctions: []gosql.TableFunction{batchRowsTableFunction()}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,10 +305,14 @@ func runTypedWorkload(t *testing.T, defaultPath string) {
 	for i, c := range cases {
 		t.Run(c.ID, func(t *testing.T) {
 			ours := queryTyped(context.Background(), db, fixtures.expand(strings.ReplaceAll(c.SQL, "{batch}", "batch_rows()"), false))
-			err := compareTyped(ours, reference.Results[i], c.Ordered, c.ErrorCategory)
+			err := compare(ours, reference.Results[i], c.Ordered, c.ErrorCategory)
 			recordDiffEvidence(t, diffEvidence{Suite: "typed-workload", Case: c.ID, SQL: c.SQL, Source: c.Source, Capability: c.Capability, Priority: c.Priority, Environment: &environment, FSSQLTyped: &ours, DuckDBTyped: &reference.Results[i], Match: err == nil})
 			if err != nil {
 				t.Fatal(err)
+			}
+			entries, err := os.ReadDir(tempDir)
+			if err != nil || len(entries) != 0 {
+				t.Fatalf("temporary files after query: entries=%v err=%v", entries, err)
 			}
 			passed++
 		})

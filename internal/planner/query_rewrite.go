@@ -168,6 +168,28 @@ func replaceWindows(e *binder.BoundExpression,replacements map[*binder.BoundExpr
 }
 func windowColumn(w *binder.BoundExpression,index int)Column{return Column{Name:fmt.Sprintf("__fssql_window_%d",index),Type:w.Type,Nullable:w.Nullable}}
 
+// sameColumnWindowOrder only reuses directly bound columns. Re-evaluating a
+// computed/volatile key can produce a different order, even for identical SQL.
+// Frames and function arguments do not affect the required input order.
+func sameColumnWindowOrder(a *binder.BoundExpression, as windowSpec, b *binder.BoundExpression, bs windowSpec) bool {
+	if a == nil || b == nil || as.partition != bs.partition || as.order != bs.order || as.desc != bs.desc || as.nulls != bs.nulls {
+		return false
+	}
+	keys := as.partition + as.order
+	if keys == 0 { return false }
+	aOffset, bOffset := 1, 1
+	if a.FunctionID == function.WindowSumID { aOffset = 2 }
+	if b.FunctionID == function.WindowSumID { bOffset = 2 }
+	if len(a.Children) < aOffset+keys || len(b.Children) < bOffset+keys { return false }
+	for i := 0; i < keys; i++ {
+		left, right := a.Children[aOffset+i], b.Children[bOffset+i]
+		if left == nil || right == nil || left.Kind != binder.BoundColumn || right.Kind != binder.BoundColumn || left.Depth != 0 || right.Depth != 0 || left.ColumnIndex != right.ColumnIndex || !left.Type.Same(right.Type) || left.TimeZoneName != right.TimeZoneName {
+			return false
+		}
+	}
+	return true
+}
+
 func rewriteWindowProject(project *LogicalPlan)(*LogicalPlan,error){
 	if len(project.Children)!=1{return nil,fmt.Errorf("planner: window project requires one child")}
 	windows:=make([]*binder.BoundExpression,0)
@@ -201,11 +223,14 @@ func rewriteWindowProject(project *LogicalPlan)(*LogicalPlan,error){
 		child=&LogicalPlan{Kind:LogicalSort,Children:[]*LogicalPlan{globalChild},Output:globalOut,Sort:[]SortKey{{Expr:marker}}}
 	}
 
+	var previousWindow *binder.BoundExpression
+	var previousSpec windowSpec
 	for _,w:=range stateful{
 		spec,err:=parseWindowSpec(w);if err!=nil{return nil,err}
 		valueOffset:=1;if w.FunctionID==function.WindowSumID{valueOffset=2}
 		need:=spec.partition+spec.order
 		if len(w.Children)<valueOffset+need{return nil,fmt.Errorf("planner: incomplete window arguments")}
+		shareOrder := sameColumnWindowOrder(previousWindow, previousSpec, w, spec)
 		stageWindow := *w
 		stageWindow.Children = append([]*binder.BoundExpression(nil), w.Children...)
 		projection := passThrough(child.Output)
@@ -235,15 +260,23 @@ func rewriteWindowProject(project *LogicalPlan)(*LogicalPlan,error){
 		if len(materializedOut) != len(child.Output) {
 			child = &LogicalPlan{Kind: LogicalProject, Children: []*LogicalPlan{child}, Output: materializedOut, Projection: projection}
 		}
-		if len(keys)>0{child=&LogicalPlan{Kind:LogicalSort,Children:[]*LogicalPlan{child},Output:clonePlannerColumns(child.Output),Sort:keys}}
+		if len(keys)>0 && !shareOrder {child=&LogicalPlan{Kind:LogicalSort,Children:[]*LogicalPlan{child},Output:clonePlannerColumns(child.Output),Sort:keys}}
 		base:=len(child.Output)
-		stageProjection:=passThrough(child.Output)
-		stageProjection=append(stageProjection,&stageWindow)
-		stageOut:=clonePlannerColumns(child.Output)
 		column:=windowColumn(w,base)
-		stageOut=append(stageOut,column)
-		child=&LogicalPlan{Kind:LogicalProject,Children:[]*LogicalPlan{child},Output:stageOut,Projection:stageProjection}
+		if shareOrder {
+			// The preceding stage already has the same sorted input. Append the
+			// independent window without a second sort or pass-through copy.
+			child.Projection = append(child.Projection, &stageWindow)
+			child.Output = append(child.Output, column)
+		} else {
+			stageProjection:=passThrough(child.Output)
+			stageProjection=append(stageProjection,&stageWindow)
+			stageOut:=clonePlannerColumns(child.Output)
+			stageOut=append(stageOut,column)
+			child=&LogicalPlan{Kind:LogicalProject,Children:[]*LogicalPlan{child},Output:stageOut,Projection:stageProjection}
+		}
 		replacements[w]=&binder.BoundExpression{Kind:binder.BoundColumn,Type:w.Type,Nullable:w.Nullable,ColumnIndex:base}
+		previousWindow, previousSpec = w, spec
 	}
 
 	for i,e:=range project.Projection{project.Projection[i]=replaceWindows(e,replacements)}

@@ -1,0 +1,5 @@
+{
+  "Replace": {
+    "/workspace/fssql/internal/planner/query_rewrite.go": "/workspace/scratch/window-optimization-20261130/query_rewrite.before.go"
+  }
+}

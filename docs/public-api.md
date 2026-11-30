@@ -475,6 +475,39 @@ Current boundary rules:
 - `LastInsertId` is not applicable.
 - `RowsAffected()` currently returns zero; use `CopyTo` when export row/byte counts are required. `ColumnTypes` exposes database type names and nullability; precision/scale and Go scan-type metadata are not supplied by adapter-specific interfaces.
 
+### Window functions
+
+`ROW_NUMBER()` and `RANK()` support `OVER ()`, `PARTITION BY`, and multi-column
+`ORDER BY` with ASC/DESC and NULLS FIRST/LAST. `RANK()` gives peers the same rank
+and leaves gaps (1, 1, 3); without ORDER BY every row in a partition has rank 1.
+These ranking functions currently reject explicit frames.
+
+`SUM(numeric_expression)` and `COUNT(*)` support global `OVER ()` and these
+explicit ROWS frames, with optional PARTITION BY and ORDER BY:
+
+- `ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING`.
+- `ROWS BETWEEN N PRECEDING AND CURRENT ROW`, where N is a non-negative integer
+  literal. N=2 includes the current row and up to two preceding rows from the
+  same partition; N=0 includes only the current row.
+
+SUM ignores NULL values and returns NULL when the frame has no non-NULL values.
+COUNT(*) includes NULL rows. Bounded SUM history grows with observed partition
+size up to N+1 values and is charged to MemoryLimitBytes; it does not spill.
+The preceding sort can spill according to SpillMemoryBudgetBytes. Integer and
+DECIMAL sums preserve exact values; floating sums use a tree over the current
+frame; short floating frames accumulate in input order. Windows can span input
+chunks and execute serially even with Workers > 1.
+
+Overflow compatibility has one known boundary: fssql checks the range of each
+frame's result. DuckDB 2.0.0 can also fail when a segment-tree intermediate
+overflows, even if every requested frame fits. fssql does not reproduce that
+additional intermediate-overflow failure.
+
+RANGE/GROUPS frames, FOLLOWING bounds, EXCLUDE, DISTINCT windows, COUNT(expr),
+other window aggregates, and implicit frames for partitioned/ordered SUM/COUNT
+remain unsupported and return errors. ROWS refers to physical row positions;
+add a tie-breaker to ORDER BY when the order among peers matters.
+
 ### Row value representation
 
 | SQL result | Native Chunk | database/sql driver value |

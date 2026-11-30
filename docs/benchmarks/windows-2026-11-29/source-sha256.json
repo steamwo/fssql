@@ -1,0 +1,18 @@
+{
+  "go.mod": "860522fb3c097ab60fd6a46e55197bd21f32885b8ae126c4e6006e2feea9d0c5",
+  "go.sum": "4557a22aa18efd438048278d167c56518b35108ae1c5d925a2bb40241b4893ea",
+  "internal/execution/expression/window_execution.go": "41126831cf28ea75c56ab709ddfd39854f150ba3ea8a8598439d127f4e13005e",
+  "internal/execution/expression/window_rank_rows_test.go": "7f599762bf57fb661e3b5911262589c5206b4c911779a35d4ecc9eb46564a070",
+  "internal/execution/expression/window_rows.go": "11072ffcd3c62279ae7643e693cc3d4a3555faa3f1884427210178802a35a453",
+  "internal/function/query_catalog.go": "a3288e06205b96d87bcbe63783b8ff46117fa862e993f99b889515d4cd73f5cd",
+  "internal/sql/parser/parser.go": "7542045de9fe9abb9f3a75e22a81661795fb8027937ecaf2f739a3609bcc6ebb",
+  "internal/sql/parser/window_test.go": "9628c71baad812c09776e0179293d30a705eee17755ccc15aa85ecc6b78a13bd",
+  "pkg/gosql/window_rank_rows_test.go": "80811173ad65c27c8449fa3d7ea9c5f44a6132f3cc8d56324ae552f0baa0d954",
+  "test/compat/deep_duckdb_test.go": "9e71ae6a02189ea2007b181d46031a78c188e3d20cce017ede2db7e5a6d99a06",
+  "test/compat/typed_workload_test.go": "351e63baa9edda8e2e7ed5159f197a467a3c445048b8366b62f3e9a66d36a945",
+  "test/compat/window_differential_test.go": "076ddadfcc20630ac4d402cd2b46e1e38fc2a4993cee2052e3a4dfbd789effaa",
+  "tools/benchmark-windows/duckdb_sample.py": "dac6a116ad1b39a09de3082b6f434e661240168ab01523d5378c63cb47674c43",
+  "tools/benchmark-windows/main.go": "8ba522c448518281f795bd3761f555f92e34798be9b6f58517e861f1ac1250aa",
+  "tools/benchmark-windows/run.py": "cde38d4be20ea845aded5b8bc80ffbb5703beab40bc405ec13d358066a9a2728",
+  "tools/check-duckdb.py": "5230b31c95ab36df31bf1f2aeec1ca1bdc801a718b933a8273d3378d0a6da4a6"
+}

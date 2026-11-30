@@ -20,9 +20,13 @@ TESTS = (
     "TestDuckDBTypedSetOperations",
     "TestDuckDBTypedBulk",
     "TestDuckDBTypedTemporal",
+    "TestDuckDBTypedWindows",
+    "TestDuckDBWindowBoundaries",
 )
 
 PR_TESTS = (
+    "TestDuckDBTypedWindows",
+    "TestDuckDBWindowBoundaries",
     "TestDuckDBTypedWorkload",
     "TestDuckDBTypedSetOperations",
     "TestDuckDBFileInterop",

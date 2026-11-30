@@ -1,0 +1,33 @@
+File: before
+Type: cpu
+Time: Nov 30, 2026 at 1:17am (UTC)
+Duration: 6.70s, Total samples = 6.53s (97.44%)
+Showing nodes accounting for 5.67s, 86.83% of 6.53s total
+Dropped 75 nodes (cum <= 0.03s)
+Showing top 25 nodes out of 120
+      flat  flat%   sum%        cum   cum%
+     1.07s 16.39% 16.39%      1.21s 18.53%  github.com/steamwo/fssql/internal/core/memory.(*Buffer).Bytes
+     0.78s 11.94% 28.33%      0.78s 11.94%  runtime.memclrNoHeapPointers
+     0.64s  9.80% 38.13%      0.80s 12.25%  github.com/steamwo/fssql/internal/execution/sort.(*ExternalSort).sortNormalizedIndices
+     0.35s  5.36% 43.49%      0.45s  6.89%  github.com/steamwo/fssql/internal/execution/hash.RowLayout.ColumnData
+     0.27s  4.13% 47.63%      0.27s  4.13%  runtime.duffcopy
+     0.22s  3.37% 51.00%      0.74s 11.33%  github.com/steamwo/fssql/internal/execution/hash.setEncodedValue
+     0.21s  3.22% 54.21%      0.21s  3.22%  runtime.memmove
+     0.21s  3.22% 57.43%      0.21s  3.22%  runtime/internal/syscall.Syscall6
+     0.19s  2.91% 60.34%      0.19s  2.91%  github.com/steamwo/fssql/internal/execution/hash.RowLayout.RowSize
+     0.17s  2.60% 62.94%      0.68s 10.41%  github.com/steamwo/fssql/internal/execution/hash.RowLayout.WriteRow
+     0.17s  2.60% 65.54%      0.17s  2.60%  sync.(*Mutex).Unlock (partial-inline)
+     0.16s  2.45% 67.99%      0.16s  2.45%  github.com/steamwo/fssql/internal/core/types.LogicalType.IsUnsignedInteger (inline)
+     0.16s  2.45% 70.44%      0.16s  2.45%  github.com/steamwo/fssql/internal/core/vector.(*Vector).resolve
+     0.13s  1.99% 72.43%      0.13s  1.99%  github.com/steamwo/fssql/internal/core/vector.(*ValidityMask).IsValid (inline)
+     0.12s  1.84% 74.27%      1.03s 15.77%  runtime.mallocgc
+     0.11s  1.68% 75.96%      0.35s  5.36%  github.com/steamwo/fssql/internal/execution/expression.scalarFromVector
+     0.10s  1.53% 77.49%      0.32s  4.90%  github.com/steamwo/fssql/internal/core/vector.CopySelection
+     0.10s  1.53% 79.02%      0.10s  1.53%  github.com/steamwo/fssql/internal/execution/hash.RowLayout.IsNull (inline)
+     0.10s  1.53% 80.55%      1.29s 19.75%  github.com/steamwo/fssql/internal/execution/hash.RowLayout.MaterializeRow
+     0.09s  1.38% 81.93%      1.46s 22.36%  github.com/steamwo/fssql/internal/execution/hash.(*TupleDataCollection).AppendChunkRow
+     0.08s  1.23% 83.15%      0.31s  4.75%  github.com/steamwo/fssql/internal/core/vector.DeserializeChunk
+     0.07s  1.07% 84.23%      0.10s  1.53%  context.(*cancelCtx).Err
+     0.06s  0.92% 85.15%      0.08s  1.23%  github.com/steamwo/fssql/internal/execution/sort.comparePreparedRows
+     0.06s  0.92% 86.06%      0.06s  0.92%  runtime.duffzero
+     0.05s  0.77% 86.83%      0.06s  0.92%  github.com/steamwo/fssql/internal/core/memory.(*Buffer).Len

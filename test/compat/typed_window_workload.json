@@ -1,0 +1,668 @@
+[
+  {
+    "id": "RANK-GLOBAL",
+    "source": "synthetic",
+    "capability": "rank",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER () AS rnk FROM (SELECT id, CASE WHEN id%11=0 THEN CAST(NULL AS BIGINT) ELSE id%4 END AS p, CASE WHEN id%13=0 THEN CAST(NULL AS BIGINT) ELSE id%7 END AS k FROM range(97) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "RANK-PARTITION",
+    "source": "synthetic",
+    "capability": "rank",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p) AS rnk FROM (SELECT id, CASE WHEN id%11=0 THEN CAST(NULL AS BIGINT) ELSE id%4 END AS p, CASE WHEN id%13=0 THEN CAST(NULL AS BIGINT) ELSE id%7 END AS k FROM range(97) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "RANK-ASC",
+    "source": "synthetic",
+    "capability": "rank",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY k) AS rnk FROM (SELECT id, CASE WHEN id%11=0 THEN CAST(NULL AS BIGINT) ELSE id%4 END AS p, CASE WHEN id%13=0 THEN CAST(NULL AS BIGINT) ELSE id%7 END AS k FROM range(97) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "RANK-DESC",
+    "source": "synthetic",
+    "capability": "rank",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY k DESC NULLS FIRST) AS rnk FROM (SELECT id, CASE WHEN id%11=0 THEN CAST(NULL AS BIGINT) ELSE id%4 END AS p, CASE WHEN id%13=0 THEN CAST(NULL AS BIGINT) ELSE id%7 END AS k FROM range(97) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "RANK-MULTI",
+    "source": "synthetic",
+    "capability": "rank",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY k DESC NULLS LAST,id%3 ASC NULLS FIRST) AS rnk FROM (SELECT id, CASE WHEN id%11=0 THEN CAST(NULL AS BIGINT) ELSE id%4 END AS p, CASE WHEN id%13=0 THEN CAST(NULL AS BIGINT) ELSE id%7 END AS k FROM range(97) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "RANK-EXPR",
+    "source": "synthetic",
+    "capability": "rank",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p%2 ORDER BY -(k+1),id%5) AS rnk FROM (SELECT id, CASE WHEN id%11=0 THEN CAST(NULL AS BIGINT) ELSE id%4 END AS p, CASE WHEN id%13=0 THEN CAST(NULL AS BIGINT) ELSE id%7 END AS k FROM range(97) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "RANK-TYPE-BOOLEAN",
+    "source": "synthetic",
+    "capability": "rank-types",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY id%3 ORDER BY k ASC NULLS FIRST) AS ra,RANK() OVER (ORDER BY k DESC NULLS LAST) AS rd FROM (SELECT id,CAST(id%3=0 AS BOOLEAN) AS k FROM range(131) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "RANK-TYPE-DECIMAL",
+    "source": "synthetic",
+    "capability": "rank-types",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY id%3 ORDER BY k ASC NULLS FIRST) AS ra,RANK() OVER (ORDER BY k DESC NULLS LAST) AS rd FROM (SELECT id,CAST((id%7)-3 AS DECIMAL(30,4)) AS k FROM range(131) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "RANK-TYPE-HUGEINT",
+    "source": "synthetic",
+    "capability": "rank-types",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY id%3 ORDER BY k ASC NULLS FIRST) AS ra,RANK() OVER (ORDER BY k DESC NULLS LAST) AS rd FROM (SELECT id,CAST(CASE WHEN id%3=0 THEN '9223372036854775808' ELSE '-9223372036854775809' END AS HUGEINT) AS k FROM range(131) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "RANK-TYPE-VARCHAR",
+    "source": "synthetic",
+    "capability": "rank-types",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY id%3 ORDER BY k ASC NULLS FIRST) AS ra,RANK() OVER (ORDER BY k DESC NULLS LAST) AS rd FROM (SELECT id,CAST(CASE WHEN id%7=0 THEN NULL WHEN id%5=0 THEN 'NULL' WHEN id%3=0 THEN '' WHEN id%2=0 THEN '你好😊-long-key-0123456789' ELSE 'é-long-key-0123456789' END AS VARCHAR) AS k FROM range(131) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "RANK-TYPE-DATE",
+    "source": "synthetic",
+    "capability": "rank-types",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY id%3 ORDER BY k ASC NULLS FIRST) AS ra,RANK() OVER (ORDER BY k DESC NULLS LAST) AS rd FROM (SELECT id,CAST(CASE WHEN id%3=0 THEN '2024-02-29' ELSE '1970-01-01' END AS DATE) AS k FROM range(131) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "RANK-TYPE-TIMESTAMP",
+    "source": "synthetic",
+    "capability": "rank-types",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY id%3 ORDER BY k ASC NULLS FIRST) AS ra,RANK() OVER (ORDER BY k DESC NULLS LAST) AS rd FROM (SELECT id,CAST(CASE WHEN id%3=0 THEN '2024-01-01 00:00:00.123456789' ELSE '2024-01-01 00:00:00.123456788' END AS TIMESTAMP_NS) AS k FROM range(131) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "RANK-TYPE-FLOAT-SPECIAL",
+    "source": "synthetic",
+    "capability": "rank-types",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY id%3 ORDER BY k ASC NULLS FIRST) AS ra,RANK() OVER (ORDER BY k DESC NULLS LAST) AS rd FROM (SELECT id,CAST(CASE WHEN id%7=0 THEN 'NaN' WHEN id%7=1 THEN 'Infinity' WHEN id%7=2 THEN '-Infinity' WHEN id%7=3 THEN '-0.0' WHEN id%7=4 THEN '0.0' ELSE NULL END AS DOUBLE) AS k FROM range(131) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-0-N0",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 0 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 0 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(0) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-0-N1",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (ORDER BY id ASC ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (ORDER BY id ASC ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(0) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-0-N2",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id DESC ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id DESC ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(0) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-0-N128",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 128 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 128 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(0) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-0-N2048",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 2048 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 2048 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(0) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-1-N0",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 0 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 0 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(1) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-1-N1",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (ORDER BY id ASC ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (ORDER BY id ASC ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(1) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-1-N2",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id DESC ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id DESC ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(1) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-1-N128",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 128 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 128 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(1) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-1-N2048",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 2048 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 2048 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(1) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-2047-N0",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 0 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 0 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(2047) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-2047-N1",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (ORDER BY id ASC ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (ORDER BY id ASC ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(2047) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-2047-N2",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id DESC ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id DESC ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(2047) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-2047-N128",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 128 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 128 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(2047) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-2047-N2048",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 2048 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 2048 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(2047) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-2048-N0",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 0 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 0 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(2048) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-2048-N1",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (ORDER BY id ASC ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (ORDER BY id ASC ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(2048) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-2048-N2",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id DESC ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id DESC ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(2048) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-2048-N128",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 128 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 128 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(2048) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-2048-N2048",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 2048 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 2048 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(2048) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-2049-N0",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 0 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 0 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(2049) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-2049-N1",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (ORDER BY id ASC ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (ORDER BY id ASC ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(2049) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-2049-N2",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id DESC ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id DESC ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(2049) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-2049-N128",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 128 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 128 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(2049) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-2049-N2048",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 2048 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 2048 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(2049) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-4097-N0",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 0 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 0 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(4097) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-4097-N1",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (ORDER BY id ASC ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (ORDER BY id ASC ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(4097) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-4097-N2",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id DESC ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id DESC ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(4097) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-4097-N128",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 128 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 128 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(4097) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-BATCH-4097-N2048",
+    "source": "synthetic",
+    "capability": "rows-boundaries",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY id%7 DESC NULLS FIRST) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 2048 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY p ORDER BY id ASC ROWS BETWEEN 2048 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,CASE WHEN id%17=0 THEN CAST(NULL AS BIGINT) ELSE CAST(floor(id/701.0) AS BIGINT) END AS p,CASE WHEN id%19=0 THEN CAST(NULL AS BIGINT) ELSE id%23-11 END AS x FROM range(4097) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-TYPE-TINYINT",
+    "source": "synthetic",
+    "capability": "rows-types",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (PARTITION BY id%2 ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CAST('-7' AS TINYINT) AS x FROM range(19) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-TYPE-UTINYINT",
+    "source": "synthetic",
+    "capability": "rows-types",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (PARTITION BY id%2 ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CAST('255' AS UTINYINT) AS x FROM range(19) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-TYPE-SMALLINT",
+    "source": "synthetic",
+    "capability": "rows-types",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (PARTITION BY id%2 ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CAST('-32768' AS SMALLINT) AS x FROM range(19) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-TYPE-USMALLINT",
+    "source": "synthetic",
+    "capability": "rows-types",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (PARTITION BY id%2 ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CAST('65535' AS USMALLINT) AS x FROM range(19) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-TYPE-INTEGER",
+    "source": "synthetic",
+    "capability": "rows-types",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (PARTITION BY id%2 ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CAST('-2147483648' AS INTEGER) AS x FROM range(19) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-TYPE-UINTEGER",
+    "source": "synthetic",
+    "capability": "rows-types",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (PARTITION BY id%2 ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CAST('4294967295' AS UINTEGER) AS x FROM range(19) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-TYPE-BIGINT",
+    "source": "synthetic",
+    "capability": "rows-types",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (PARTITION BY id%2 ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CAST('9223372036854775807' AS BIGINT) AS x FROM range(19) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-TYPE-UBIGINT",
+    "source": "synthetic",
+    "capability": "rows-types",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (PARTITION BY id%2 ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CAST('18446744073709551615' AS UBIGINT) AS x FROM range(19) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-TYPE-HUGEINT",
+    "source": "synthetic",
+    "capability": "rows-types",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (PARTITION BY id%2 ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CAST('-9223372036854775809' AS HUGEINT) AS x FROM range(19) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-TYPE-DECIMAL-10-2",
+    "source": "synthetic",
+    "capability": "rows-types",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (PARTITION BY id%2 ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CAST('-123.45' AS DECIMAL(10,2)) AS x FROM range(19) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-TYPE-DECIMAL-30-4",
+    "source": "synthetic",
+    "capability": "rows-types",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (PARTITION BY id%2 ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CAST('12345678901234567890123456.7891' AS DECIMAL(30,4)) AS x FROM range(19) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-TYPE-DECIMAL-38-0",
+    "source": "synthetic",
+    "capability": "rows-types",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (PARTITION BY id%2 ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CASE WHEN id=0 THEN CAST('99999999999999999999999999999999999999' AS DECIMAL(38,0)) ELSE CAST(0 AS DECIMAL(38,0)) END AS x FROM range(19) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-TYPE-FLOAT",
+    "source": "synthetic",
+    "capability": "rows-types",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (PARTITION BY id%2 ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CAST('1.25' AS FLOAT) AS x FROM range(19) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-TYPE-DOUBLE",
+    "source": "synthetic",
+    "capability": "rows-types",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (PARTITION BY id%2 ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CAST('-2.125' AS DOUBLE) AS x FROM range(19) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-ALL-NULL",
+    "source": "synthetic",
+    "capability": "rows-null",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(CAST(NULL AS DOUBLE)) OVER (PARTITION BY id%2 ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY id%2 ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS n FROM range(31) r(id) ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-LARGE-N",
+    "source": "synthetic",
+    "capability": "rows-large-frame",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(id) OVER (ORDER BY id ROWS BETWEEN 1000000000 PRECEDING AND CURRENT ROW) AS total FROM range(5) r(id) ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-LEGACY-COMPOSITION",
+    "source": "synthetic",
+    "capability": "window-composition",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (ORDER BY id%7) AS rnk,ROW_NUMBER() OVER (ORDER BY id DESC) AS rn,SUM(id) OVER (ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS prior,SUM(id) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER () AS n FROM range(61) r(id) ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-FLOAT-SPECIAL-N0",
+    "source": "synthetic",
+    "capability": "rows-floating-special",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (PARTITION BY p ORDER BY id ROWS BETWEEN 0 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CAST(floor(id/2300.0) AS BIGINT) AS p,CASE WHEN id%37=0 THEN CAST(NULL AS DOUBLE) WHEN id%97=0 THEN CAST('NaN' AS DOUBLE) WHEN id%101=0 THEN CAST('Infinity' AS DOUBLE) WHEN id%103=0 THEN CAST('-Infinity' AS DOUBLE) ELSE CAST(id%17-8 AS DOUBLE)/4 END AS x FROM range(4097) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-FLOAT-SPECIAL-N1",
+    "source": "synthetic",
+    "capability": "rows-floating-special",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (PARTITION BY p ORDER BY id ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CAST(floor(id/2300.0) AS BIGINT) AS p,CASE WHEN id%37=0 THEN CAST(NULL AS DOUBLE) WHEN id%97=0 THEN CAST('NaN' AS DOUBLE) WHEN id%101=0 THEN CAST('Infinity' AS DOUBLE) WHEN id%103=0 THEN CAST('-Infinity' AS DOUBLE) ELSE CAST(id%17-8 AS DOUBLE)/4 END AS x FROM range(4097) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-FLOAT-SPECIAL-N2",
+    "source": "synthetic",
+    "capability": "rows-floating-special",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (PARTITION BY p ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CAST(floor(id/2300.0) AS BIGINT) AS p,CASE WHEN id%37=0 THEN CAST(NULL AS DOUBLE) WHEN id%97=0 THEN CAST('NaN' AS DOUBLE) WHEN id%101=0 THEN CAST('Infinity' AS DOUBLE) WHEN id%103=0 THEN CAST('-Infinity' AS DOUBLE) ELSE CAST(id%17-8 AS DOUBLE)/4 END AS x FROM range(4097) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-FLOAT-SPECIAL-N63",
+    "source": "synthetic",
+    "capability": "rows-floating-special",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (PARTITION BY p ORDER BY id ROWS BETWEEN 63 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CAST(floor(id/2300.0) AS BIGINT) AS p,CASE WHEN id%37=0 THEN CAST(NULL AS DOUBLE) WHEN id%97=0 THEN CAST('NaN' AS DOUBLE) WHEN id%101=0 THEN CAST('Infinity' AS DOUBLE) WHEN id%103=0 THEN CAST('-Infinity' AS DOUBLE) ELSE CAST(id%17-8 AS DOUBLE)/4 END AS x FROM range(4097) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-FLOAT-SPECIAL-N64",
+    "source": "synthetic",
+    "capability": "rows-floating-special",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (PARTITION BY p ORDER BY id ROWS BETWEEN 64 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CAST(floor(id/2300.0) AS BIGINT) AS p,CASE WHEN id%37=0 THEN CAST(NULL AS DOUBLE) WHEN id%97=0 THEN CAST('NaN' AS DOUBLE) WHEN id%101=0 THEN CAST('Infinity' AS DOUBLE) WHEN id%103=0 THEN CAST('-Infinity' AS DOUBLE) ELSE CAST(id%17-8 AS DOUBLE)/4 END AS x FROM range(4097) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-FLOAT-SPECIAL-N128",
+    "source": "synthetic",
+    "capability": "rows-floating-special",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (PARTITION BY p ORDER BY id ROWS BETWEEN 128 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CAST(floor(id/2300.0) AS BIGINT) AS p,CASE WHEN id%37=0 THEN CAST(NULL AS DOUBLE) WHEN id%97=0 THEN CAST('NaN' AS DOUBLE) WHEN id%101=0 THEN CAST('Infinity' AS DOUBLE) WHEN id%103=0 THEN CAST('-Infinity' AS DOUBLE) ELSE CAST(id%17-8 AS DOUBLE)/4 END AS x FROM range(4097) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-FLOAT-SPECIAL-N129",
+    "source": "synthetic",
+    "capability": "rows-floating-special",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (PARTITION BY p ORDER BY id ROWS BETWEEN 129 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CAST(floor(id/2300.0) AS BIGINT) AS p,CASE WHEN id%37=0 THEN CAST(NULL AS DOUBLE) WHEN id%97=0 THEN CAST('NaN' AS DOUBLE) WHEN id%101=0 THEN CAST('Infinity' AS DOUBLE) WHEN id%103=0 THEN CAST('-Infinity' AS DOUBLE) ELSE CAST(id%17-8 AS DOUBLE)/4 END AS x FROM range(4097) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-FLOAT-SPECIAL-N2048",
+    "source": "synthetic",
+    "capability": "rows-floating-special",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (PARTITION BY p ORDER BY id ROWS BETWEEN 2048 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CAST(floor(id/2300.0) AS BIGINT) AS p,CASE WHEN id%37=0 THEN CAST(NULL AS DOUBLE) WHEN id%97=0 THEN CAST('NaN' AS DOUBLE) WHEN id%101=0 THEN CAST('Infinity' AS DOUBLE) WHEN id%103=0 THEN CAST('-Infinity' AS DOUBLE) ELSE CAST(id%17-8 AS DOUBLE)/4 END AS x FROM range(4097) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-RANDOM-SEED-3",
+    "source": "synthetic",
+    "capability": "window-randomized",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY x DESC) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total,SUM(f) OVER (PARTITION BY p ORDER BY id ROWS BETWEEN 128 PRECEDING AND CURRENT ROW) AS ftotal,COUNT(*) OVER (PARTITION BY p ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,(id*3+13)%7 AS p,CASE WHEN (id*3+5)%23=0 THEN CAST(NULL AS BIGINT) ELSE (id*3+7)%113-56 END AS x,CAST((id*3+11)%127-63 AS DOUBLE)/10.0 AS f FROM range(4097) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-RANDOM-SEED-17",
+    "source": "synthetic",
+    "capability": "window-randomized",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY x DESC) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total,SUM(f) OVER (PARTITION BY p ORDER BY id ROWS BETWEEN 128 PRECEDING AND CURRENT ROW) AS ftotal,COUNT(*) OVER (PARTITION BY p ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,(id*17+13)%7 AS p,CASE WHEN (id*17+5)%23=0 THEN CAST(NULL AS BIGINT) ELSE (id*17+7)%113-56 END AS x,CAST((id*17+11)%127-63 AS DOUBLE)/10.0 AS f FROM range(4097) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-RANDOM-SEED-42",
+    "source": "synthetic",
+    "capability": "window-randomized",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY x DESC) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total,SUM(f) OVER (PARTITION BY p ORDER BY id ROWS BETWEEN 128 PRECEDING AND CURRENT ROW) AS ftotal,COUNT(*) OVER (PARTITION BY p ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,(id*42+13)%7 AS p,CASE WHEN (id*42+5)%23=0 THEN CAST(NULL AS BIGINT) ELSE (id*42+7)%113-56 END AS x,CAST((id*42+11)%127-63 AS DOUBLE)/10.0 AS f FROM range(4097) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-RANDOM-SEED-101",
+    "source": "synthetic",
+    "capability": "window-randomized",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY x DESC) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total,SUM(f) OVER (PARTITION BY p ORDER BY id ROWS BETWEEN 128 PRECEDING AND CURRENT ROW) AS ftotal,COUNT(*) OVER (PARTITION BY p ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,(id*101+13)%7 AS p,CASE WHEN (id*101+5)%23=0 THEN CAST(NULL AS BIGINT) ELSE (id*101+7)%113-56 END AS x,CAST((id*101+11)%127-63 AS DOUBLE)/10.0 AS f FROM range(4097) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-RANDOM-SEED-991",
+    "source": "synthetic",
+    "capability": "window-randomized",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY p ORDER BY x DESC) AS rnk,SUM(x) OVER (PARTITION BY p ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total,SUM(f) OVER (PARTITION BY p ORDER BY id ROWS BETWEEN 128 PRECEDING AND CURRENT ROW) AS ftotal,COUNT(*) OVER (PARTITION BY p ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS n FROM (SELECT id,(id*991+13)%7 AS p,CASE WHEN (id*991+5)%23=0 THEN CAST(NULL AS BIGINT) ELSE (id*991+7)%113-56 END AS x,CAST((id*991+11)%127-63 AS DOUBLE)/10.0 AS f FROM range(4097) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-FLOAT-CANCELLATION",
+    "source": "synthetic",
+    "capability": "rows-floating-extreme",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CASE WHEN id%6=0 THEN CAST('1e16' AS DOUBLE) WHEN id%6=2 THEN CAST('-1e16' AS DOUBLE) ELSE CAST(1 AS DOUBLE) END AS x FROM range(31) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-FLOAT-OVERFLOW-EXPIRY",
+    "source": "synthetic",
+    "capability": "rows-floating-extreme",
+    "priority": "P1",
+    "sql": "SELECT id,SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total FROM (SELECT id,CASE WHEN id%7=0 THEN CAST('1e308' AS DOUBLE) WHEN id%7=1 THEN CAST('1e308' AS DOUBLE) ELSE CAST(1 AS DOUBLE) END AS x FROM range(31) r(id)) t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-OVERFLOW-HUGEINT",
+    "source": "synthetic",
+    "capability": "rows-overflow",
+    "priority": "P1",
+    "sql": "WITH t AS (SELECT 0 AS id,CAST('170141183460469231731687303715884105727' AS HUGEINT) AS x UNION ALL SELECT 1,1) SELECT id,SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total FROM t ORDER BY id",
+    "ordered": true,
+    "error_category": "overflow"
+  },
+  {
+    "id": "ROWS-OVERFLOW-DECIMAL",
+    "source": "synthetic",
+    "capability": "rows-overflow",
+    "priority": "P1",
+    "sql": "WITH t AS (SELECT 0 AS id,CAST('99999999999999999999999999999999999999' AS DECIMAL(38,0)) AS x UNION ALL SELECT 1,1) SELECT id,SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total FROM t ORDER BY id",
+    "ordered": true,
+    "error_category": "overflow"
+  },
+  {
+    "id": "ROWS-REGISTERED-SOURCE",
+    "source": "synthetic",
+    "capability": "registered-source",
+    "priority": "P1",
+    "sql": "SELECT id,RANK() OVER (PARTITION BY grp ORDER BY amount) AS rnk,SUM(amount) OVER (PARTITION BY grp ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total,COUNT(*) OVER (PARTITION BY grp ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS n FROM {batch} q ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-CSV-COUNT",
+    "source": "synthetic",
+    "capability": "file-source",
+    "priority": "P1",
+    "sql": "SELECT COUNT(*) OVER (ORDER BY n ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS cnt FROM read_csv('{csv_numbers}',header=true,columns={'n':'BIGINT'}) ORDER BY n",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-CSV-RANK-SUM",
+    "source": "synthetic",
+    "capability": "file-source",
+    "priority": "P1",
+    "sql": "SELECT RANK() OVER (ORDER BY n DESC) AS rnk,SUM(n) OVER (ORDER BY n ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total FROM read_csv('{csv_numbers}',header=true,columns={'n':'BIGINT'}) ORDER BY n",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-FLOAT-CANCEL-ORDER-A",
+    "source": "synthetic",
+    "capability": "rows-floating-cancellation",
+    "priority": "P1",
+    "sql": "WITH t AS (SELECT 0 AS id,CAST('1e16' AS DOUBLE) AS x UNION ALL SELECT 1 AS id,CAST('-1e16' AS DOUBLE) AS x UNION ALL SELECT 2 AS id,CAST('1' AS DOUBLE) AS x UNION ALL SELECT 3 AS id,CAST('2' AS DOUBLE) AS x UNION ALL SELECT 4 AS id,CAST('3' AS DOUBLE) AS x UNION ALL SELECT 5 AS id,CAST('-4' AS DOUBLE) AS x) SELECT id,SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total FROM t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-FLOAT-CANCEL-ORDER-B",
+    "source": "synthetic",
+    "capability": "rows-floating-cancellation",
+    "priority": "P1",
+    "sql": "WITH t AS (SELECT 0 AS id,CAST('1' AS DOUBLE) AS x UNION ALL SELECT 1 AS id,CAST('-1e16' AS DOUBLE) AS x UNION ALL SELECT 2 AS id,CAST('1e16' AS DOUBLE) AS x UNION ALL SELECT 3 AS id,CAST('-1' AS DOUBLE) AS x UNION ALL SELECT 4 AS id,CAST('1' AS DOUBLE) AS x UNION ALL SELECT 5 AS id,CAST('2' AS DOUBLE) AS x) SELECT id,SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total FROM t ORDER BY id",
+    "ordered": true
+  },
+  {
+    "id": "ROWS-FLOAT-CANCEL-ORDER-C",
+    "source": "synthetic",
+    "capability": "rows-floating-cancellation",
+    "priority": "P1",
+    "sql": "WITH t AS (SELECT 0 AS id,CAST('-1e16' AS DOUBLE) AS x UNION ALL SELECT 1 AS id,CAST('1' AS DOUBLE) AS x UNION ALL SELECT 2 AS id,CAST('1e16' AS DOUBLE) AS x UNION ALL SELECT 3 AS id,CAST('1' AS DOUBLE) AS x UNION ALL SELECT 4 AS id,CAST('-2' AS DOUBLE) AS x UNION ALL SELECT 5 AS id,CAST('-3' AS DOUBLE) AS x) SELECT id,SUM(x) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS total FROM t ORDER BY id",
+    "ordered": true
+  }
+]

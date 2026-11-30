@@ -1,0 +1,51 @@
+{
+  "base_commit": "148393248a2a4b7d0883b525f45bab263a45511c",
+  "branch": "main",
+  "go": "go version go1.22.12 linux/amd64",
+  "python": "Python 3.12.14",
+  "duckdb": "2.0.0",
+  "pyarrow": "24.0.0",
+  "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+  "filesystem": "overlayfs",
+  "memory_total": "10207480 kB",
+  "cgroup_memory_max": "8589934592",
+  "cgroup_cpu_max": "200000 100000",
+  "timing_result": "12/12 valid, 168 measured samples plus 48 warmups, 12 full-result digest matches",
+  "maximum_time_mad_fraction": 0.05165290319651601,
+  "fixture_schema": {
+    "id": "BIGINT",
+    "grp": "BIGINT",
+    "sort_key": "BIGINT nullable",
+    "amount": "BIGINT nullable",
+    "damount": "DOUBLE"
+  },
+  "logical_value_bytes": {
+    "100000": 4000000,
+    "1000000": 40000000
+  },
+  "physical_file_bytes": null,
+  "disk_hardware": null,
+  "sample_p95": null,
+  "temp_cumulative_io_bytes": null,
+  "source_manifest_sha256": "7afe9f861ae07f0bd933b67964a17eb82e720660f9f309cf19f92dd3636bddf5",
+  "command": [
+    "/workspace/.fssql-dev/duckdb-venv/bin/python",
+    "tools/benchmark-windows/run.py",
+    "--binary",
+    "/workspace/scratch/window-performance/fssql",
+    "--python",
+    "/workspace/.fssql-dev/duckdb-venv/bin/python",
+    "--output",
+    "/workspace/scratch/window-performance/final"
+  ],
+  "exit_code": 0,
+  "environment": {
+    "GOMAXPROCS": "1",
+    "GOGC": "100",
+    "GOMEMLIMIT": "off",
+    "TZ": "UTC",
+    "OMP_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1"
+  },
+  "duckdb_resource_probe": "Separate identical query after latency/CPU timing; system.peak_temp_dir_size and system.peak_buffer_memory from DuckDB 2.0.0 JSON profiling"
+}

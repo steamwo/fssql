@@ -1,0 +1,33 @@
+File: after
+Type: cpu
+Time: Nov 30, 2026 at 1:18am (UTC)
+Duration: 5.35s, Total samples = 5.16s (96.39%)
+Showing nodes accounting for 4s, 77.52% of 5.16s total
+Dropped 72 nodes (cum <= 0.03s)
+Showing top 25 nodes out of 128
+      flat  flat%   sum%        cum   cum%
+     0.76s 14.73% 14.73%      0.80s 15.50%  github.com/steamwo/fssql/internal/core/memory.(*Buffer).Bytes
+     0.43s  8.33% 23.06%      0.50s  9.69%  github.com/steamwo/fssql/internal/execution/sort.(*ExternalSort).sortNormalizedIndices
+     0.39s  7.56% 30.62%      0.39s  7.56%  runtime.duffcopy
+     0.30s  5.81% 36.43%      0.30s  5.81%  runtime.memclrNoHeapPointers
+     0.24s  4.65% 41.09%      0.24s  4.65%  runtime.memmove
+     0.18s  3.49% 44.57%      0.18s  3.49%  github.com/steamwo/fssql/internal/core/types.LogicalType.IsUnsignedInteger (inline)
+     0.14s  2.71% 47.29%      0.14s  2.71%  github.com/steamwo/fssql/internal/core/vector.(*Vector).resolve
+     0.14s  2.71% 50.00%      0.22s  4.26%  github.com/steamwo/fssql/internal/execution/hash.RowLayout.ColumnData
+     0.14s  2.71% 52.71%      0.50s  9.69%  github.com/steamwo/fssql/internal/execution/hash.setEncodedValue
+     0.13s  2.52% 55.23%      0.65s 12.60%  runtime.mallocgc
+     0.12s  2.33% 57.56%      0.55s 10.66%  github.com/steamwo/fssql/internal/execution/expression.scalarFromVector
+     0.12s  2.33% 59.88%      0.12s  2.33%  runtime/internal/syscall.Syscall6
+     0.11s  2.13% 62.02%      0.11s  2.13%  github.com/steamwo/fssql/internal/execution/hash.RowLayout.RowSize
+     0.09s  1.74% 63.76%      0.15s  2.91%  github.com/steamwo/fssql/internal/execution/expression.compareScalar
+     0.08s  1.55% 65.31%      0.08s  1.55%  github.com/steamwo/fssql/internal/execution/hash.RowLayout.IsNull (inline)
+     0.08s  1.55% 66.86%      0.38s  7.36%  github.com/steamwo/fssql/internal/execution/hash.RowLayout.WriteRow
+     0.07s  1.36% 68.22%      0.07s  1.36%  context.(*cancelCtx).Err
+     0.07s  1.36% 69.57%      0.07s  1.36%  github.com/steamwo/fssql/internal/core/vector.(*ValidityMask).IsValid (inline)
+     0.07s  1.36% 70.93%      0.29s  5.62%  github.com/steamwo/fssql/internal/core/vector.DeserializeChunk
+     0.07s  1.36% 72.29%      0.07s  1.36%  runtime.duffzero
+     0.06s  1.16% 73.45%      0.25s  4.84%  github.com/steamwo/fssql/internal/core/vector.(*Vector).SetInt64
+     0.06s  1.16% 74.61%      0.24s  4.65%  github.com/steamwo/fssql/internal/execution/expression.samePartition
+     0.05s  0.97% 75.58%      0.05s  0.97%  github.com/steamwo/fssql/internal/core/types.LogicalType.Same
+     0.05s  0.97% 76.55%      0.33s  6.40%  github.com/steamwo/fssql/internal/core/vector.(*Vector).Int64
+     0.05s  0.97% 77.52%      0.42s  8.14%  github.com/steamwo/fssql/internal/execution/expression.windowIntegerValue

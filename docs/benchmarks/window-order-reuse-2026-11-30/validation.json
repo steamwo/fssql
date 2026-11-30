@@ -1,0 +1,45 @@
+{
+  "go_test": "PASS",
+  "race": "PASS",
+  "vet": "PASS",
+  "architecture": "PASS",
+  "duckdb_suites_passed": [
+    "TestDuckDBDeepDifferential",
+    "TestDuckDBFileInterop",
+    "TestParquetZSTDFileInterop",
+    "TestDuckDBParquetTypeInterop",
+    "TestDuckDBReferenceMatchesDeviationRegistry",
+    "TestDuckDBDifferentialCorpus",
+    "TestDuckDBTypedWorkload",
+    "TestDuckDBTypedNumericCasts",
+    "TestDuckDBTypedSetOperations",
+    "TestDuckDBTypedBulk",
+    "TestDuckDBTypedTemporal",
+    "TestDuckDBTypedWindows",
+    "TestDuckDBWindowBoundaries"
+  ],
+  "duckdb_skipped": 0,
+  "supported_window_comparisons": 332,
+  "window_failures": 0,
+  "expected_overflow_comparisons": 8,
+  "existing_known_differences": 1,
+  "new_known_differences": 0,
+  "paired_scenarios": 6,
+  "paired_samples": 162,
+  "measured_samples": 126,
+  "warmup_samples": 36,
+  "paired_digest_matches": 6,
+  "baseline": "pre-optimization dirty worktree with RANK/ROWS support; only planner/query_rewrite.go restored through Go -overlay",
+  "max_mad_fraction": 0.06408551275273999,
+  "profile_runs_in_latency_samples": false,
+  "source_sha256": {
+    "query_rewrite.before.go.txt": "ae061e3a5a76f8de0b67889634b4c1e43fd625bef241401947020ac45e48a82b",
+    "query_rewrite.after.go.txt": "f1facd7c2b614a7cf710a96e69e555f5ca27dc4a65959bc578056f1882841b93"
+  },
+  "new_tests": [
+    "TestWindowSharesOrderingAcrossFunctionsAndFrames",
+    "TestWindowKeepsIncompatibleOrdersSeparate",
+    "TestWindowDoesNotReuseOrderAcrossInterveningSort",
+    "TestWindowOrderReusePreservesVolatileKeyEvaluation"
+  ]
+}

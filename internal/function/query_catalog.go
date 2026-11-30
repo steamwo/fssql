@@ -13,6 +13,7 @@ const (
 	SampleMarkerID
 	CTEMarkerID
 	GlobalWindowMarkerID
+	WindowRankID
 )
 
 func NewQueryCatalog() *Catalog {
@@ -20,6 +21,7 @@ func NewQueryCatalog() *Catalog {
  registerPredicates(c)
 	must := func(d Definition) { if err := c.Register(d); err != nil { panic(err) } }
 	must(Definition{ID: WindowRowNumberID, Name: "__fssql_window_row_number", Kind: Scalar, MinArgs: 1, MaxArgs: -1, Bind: bindWindowRowNumber})
+	must(Definition{ID: WindowRankID, Name: "__fssql_window_rank", Kind: Scalar, MinArgs: 1, MaxArgs: -1, Bind: bindWindowRowNumber})
 	must(Definition{ID: WindowCountID, Name: "__fssql_window_count", Kind: Scalar, MinArgs: 1, MaxArgs: -1, Bind: bindWindowCount})
 	must(Definition{ID: WindowSumID, Name: "__fssql_window_sum", Kind: Scalar, MinArgs: 2, MaxArgs: -1, Bind: bindWindowSum})
 	must(Definition{ID: SampleMarkerID, Name: "__fssql_sample_marker", Kind: Scalar, MinArgs: 1, MaxArgs: 1, Bind: bindInternalMarker})
@@ -28,7 +30,7 @@ func NewQueryCatalog() *Catalog {
 	return c
 }
 
-func IsWindowID(id ID) bool { return id == WindowRowNumberID || id == WindowCountID || id == WindowSumID }
+func IsWindowID(id ID) bool { return id == WindowRowNumberID || id == WindowRankID || id == WindowCountID || id == WindowSumID }
 func IsInternalMarkerID(id ID) bool { return id == SampleMarkerID || id == CTEMarkerID || id == GlobalWindowMarkerID }
 
 func windowArgumentTypes(in BindInput, valueIndex int, valueType types.LogicalType) []types.LogicalType {

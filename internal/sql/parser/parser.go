@@ -316,9 +316,11 @@ func (p *Parser) parsePrefix() (ast.Expr, error) {
 func (p *Parser) parseWindowCall(call *ast.CallExpr) (ast.Expr, error) {
 	if call == nil || len(call.Function.Parts) != 1 { return nil, p.errorf("window function must be unqualified") }
 	name := strings.ToLower(call.Function.Parts[0].Name)
+	if call.Distinct { return nil, p.errorf("DISTINCT window functions are not supported") }
 	synthetic := ""
 	switch name {
 	case "row_number": if call.Star || len(call.Args) != 0 { return nil, p.errorf("ROW_NUMBER takes no arguments") }; synthetic = "__fssql_window_row_number"
+	case "rank": if call.Star || len(call.Args) != 0 { return nil, p.errorf("RANK takes no arguments") }; synthetic = "__fssql_window_rank"
 	case "count": if !call.Star || len(call.Args) != 0 { return nil, p.errorf("window supports COUNT(*) only") }; synthetic = "__fssql_window_count"
 	case "sum": if call.Star || len(call.Args) != 1 { return nil, p.errorf("SUM window requires one argument") }; synthetic = "__fssql_window_sum"
 	default: return nil, p.errorf("window function %s is not supported", name)
@@ -329,10 +331,10 @@ func (p *Parser) parseWindowCall(call *ast.CallExpr) (ast.Expr, error) {
 	if p.accept(lexer.KeywordOrder) { if err := p.expect(lexer.KeywordBy, "BY"); err != nil { return nil, err }; xs, err := p.parseWindowOrderTerms(); if err != nil { return nil, err }; order = xs }
 	frame := "none"
 	if p.acceptWord("rows") {
-		if name == "row_number" { return nil, p.errorf("ROW_NUMBER frame is not supported") }
-		if !p.acceptWord("between") || !p.acceptWord("unbounded") || !p.acceptWord("preceding") || !p.accept(lexer.KeywordAnd) { return nil, p.errorf("only ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING is supported") }
-		t := p.peek(); if t.Kind != lexer.Number || t.Raw != "1" { return nil, p.errorf("only 1 PRECEDING frame end is supported") }; p.pos++
-		if !p.acceptWord("preceding") { return nil, p.errorf("expected PRECEDING") }; frame = "prefix1"
+		if name == "row_number" || name == "rank" { return nil, p.errorf("%s frame is not supported", strings.ToUpper(name)) }
+		var err error
+		frame, err = p.parseWindowRowsFrame()
+		if err != nil { return nil, err }
 	} else if p.peekWord("range") || p.peekWord("groups") { return nil, p.errorf("only the ROWS frame is supported") }
 	if err := p.expect(lexer.RParen, ")"); err != nil { return nil, err }
 	if (name == "count" || name == "sum") && frame == "none" && (len(partition) != 0 || len(order) != 0) { return nil, p.errorf("%s window without explicit frame supports OVER () only", strings.ToUpper(name)) }
@@ -342,6 +344,29 @@ func (p *Parser) parseWindowCall(call *ast.CallExpr) (ast.Expr, error) {
 	if name == "sum" { args = append(args, call.Args[0]) }
 	args = append(args, partition...); for _, term := range order { args = append(args, term.Expr) }
 	return scalarCall(synthetic, span, args...), nil
+}
+
+// parseWindowRowsFrame keeps unsupported bounds explicit rather than silently
+// treating them as a different frame.
+func (p *Parser) parseWindowRowsFrame() (string, error) {
+	if !p.acceptWord("between") { return "", p.errorf("expected BETWEEN after ROWS") }
+	if p.acceptWord("unbounded") {
+		if !p.acceptWord("preceding") || !p.accept(lexer.KeywordAnd) { return "", p.errorf("expected PRECEDING AND") }
+		t := p.peek()
+		if t.Kind != lexer.Number || t.Raw != "1" { return "", p.errorf("unbounded ROWS frame supports 1 PRECEDING end only") }
+		p.pos++
+		if !p.acceptWord("preceding") { return "", p.errorf("expected PRECEDING") }
+		return "prefix1", nil
+	}
+	t := p.peek()
+	if t.Kind != lexer.Number { return "", p.errorf("ROWS frame start requires a non-negative integer PRECEDING") }
+	n, err := strconv.ParseUint(t.Raw, 10, strconv.IntSize-1)
+	if err != nil || n >= uint64(^uint(0)>>1) { return "", p.errorf("ROWS frame offset is out of range or not an integer") }
+	p.pos++
+	if !p.acceptWord("preceding") || !p.accept(lexer.KeywordAnd) || !p.acceptWord("current") || !p.acceptWord("row") {
+		return "", p.errorf("bounded ROWS frame supports N PRECEDING AND CURRENT ROW only")
+	}
+	return "rows:" + strconv.FormatUint(n, 10), nil
 }
 
 func (p *Parser) parseWindowExprList() ([]ast.Expr, error) {
