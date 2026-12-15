@@ -27,10 +27,10 @@ func TestParquetCopyLayout(t *testing.T) {
 		wantPage    int
 		codec       string
 	}{
-		{"default", 0, 0, 2048, 512, "snappy"},
+		{"default", 0, 0, 122880, 512, "snappy"},
 		{"large", 8192, 2048, 8192, 2048, "snappy"},
 		{"group_only", 4096, 0, 4096, 512, "identity"},
-		{"page_only", 0, 2048, 2048, 2048, "snappy"},
+		{"page_only", 0, 2048, 122880, 2048, "snappy"},
 		{"small_group", 300, 0, 300, 300, "identity"},
 		{"unaligned", 1000, 333, 1000, 333, "snappy"},
 	} {
@@ -176,7 +176,8 @@ func TestParquetCopyInvalidLayoutHasNoSideEffects(t *testing.T) {
 		{"negative_group", CopyFormatParquet, -1, 0},
 		{"negative_page", CopyFormatParquet, 0, -1},
 		{"page_exceeds_group", CopyFormatParquet, 3, 4},
-		{"page_exceeds_default_group", CopyFormatParquet, 0, 2049},
+		{"page_exceeds_default_group", CopyFormatParquet, 0, 122881},
+		{"encrypted_page_overflow", CopyFormatParquet, 65537, 2},
 		{"group_overflow", CopyFormatParquet, math.MaxInt, 0},
 		{"csv", CopyFormatCSV, 8192, 2048},
 		{"json", CopyFormatJSON, 8192, 0},

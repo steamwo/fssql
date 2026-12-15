@@ -20,7 +20,7 @@ func TestFileWriterFactoryRejectsParquetLayoutBeforeOpen(t *testing.T) {
 		{"negative_page", FormatParquet, ParquetWriteOptions{PageRows: -1}},
 		{"negative_buffer", FormatParquet, ParquetWriteOptions{PageBufferSize: -1}},
 		{"page_exceeds_group", FormatParquet, ParquetWriteOptions{RowGroupRows: 3, PageRows: 4}},
-		{"page_exceeds_default_group", FormatParquet, ParquetWriteOptions{PageRows: 2049}},
+		{"page_exceeds_default_group", FormatParquet, ParquetWriteOptions{PageRows: 122881}},
 		{"group_overflow", FormatParquet, ParquetWriteOptions{RowGroupRows: math.MaxInt}},
 		{"csv_layout", FormatCSV, ParquetWriteOptions{RowGroupRows: 8192}},
 		{"json_layout", FormatJSON, ParquetWriteOptions{PageRows: 2048}},

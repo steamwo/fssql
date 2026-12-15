@@ -158,8 +158,8 @@ func TestEncryptedCopySQLAndAPI(t *testing.T) {
 							t.Fatalf("row %d differs", row)
 						}
 					}
-					if count > 0 && (a.Groups != 3 || a.Pages <= a.Groups*2 || a.Modules != 2*a.Pages+1) {
-						t.Fatal("fixture did not exercise multiple groups/pages/columns")
+					if count > 0 && (a.Groups != 1 || a.Pages <= a.Groups*2 || a.Modules != 2*a.Pages+1) {
+						t.Fatal("fixture did not exercise multiple pages/columns")
 					}
 					assertNoPersistedKey(t, manifest, key, encoded)
 				})

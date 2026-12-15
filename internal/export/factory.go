@@ -62,7 +62,7 @@ func NewFileWriterFactory(config FileWriterConfig, registry *vfs.Registry, scope
 		if config.Parquet.Encryption != nil {
 			return nil, errors.New("export: Parquet encryption is only valid for Parquet output")
 		}
-		if config.Parquet.RowGroupRows != 0 || config.Parquet.PageRows != 0 || config.Parquet.PageBufferSize != 0 {
+		if config.Parquet.RowGroupRows != 0 || config.Parquet.RowGroupBytes != 0 || config.Parquet.PageRows != 0 || config.Parquet.PageBufferSize != 0 {
 			return nil, errors.New("export: Parquet layout options are only valid for Parquet output")
 		}
 	case FormatParquet:

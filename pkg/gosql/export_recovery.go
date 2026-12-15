@@ -33,7 +33,7 @@ type ExportRecoveryResult struct {
 	Checksum    string
 }
 
-// RecoverExport only reconciles durable single-file export evidence. It never
+// RecoverExport reconciles durable single-file or rolling-manifest export evidence. It never
 // prepares or executes SQL and uses current configured drivers and credentials.
 func (db *DB) RecoverExport(ctx context.Context, jobID string) (ExportRecoveryResult, error) {
 	if db == nil || db.memory == nil || db.exportRegistry == nil {

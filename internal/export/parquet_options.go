@@ -12,11 +12,14 @@ import (
 // NormalizeParquetLayout applies defaults and validates row-group/page sizes.
 // Compression and encryption are validated separately by the writer/factory.
 func NormalizeParquetLayout(opts ParquetWriteOptions) (ParquetWriteOptions, error) {
-	if opts.RowGroupRows < 0 || opts.PageRows < 0 || opts.PageBufferSize < 0 {
+	if opts.RowGroupRows < 0 || opts.RowGroupBytes < 0 || opts.PageRows < 0 || opts.PageBufferSize < 0 {
 		return opts, errors.New("export: Parquet layout sizes must be non-negative")
 	}
 	if opts.RowGroupRows == 0 {
 		opts.RowGroupRows = DefaultParquetRowGroupRows
+		if opts.RowGroupBytes == 0 {
+			opts.RowGroupBytes = DefaultParquetRowGroupBytes
+		}
 	}
 	// Varchar slots are the widest supported row-group payload (24 bytes).
 	// Also leaves room for the validity bitmap's count+63 calculation.
@@ -31,6 +34,9 @@ func NormalizeParquetLayout(opts ParquetWriteOptions) (ParquetWriteOptions, erro
 	}
 	if opts.PageRows > math.MaxInt32 {
 		return opts, errors.New("export: Parquet page rows exceed int32 limit")
+	}
+	if opts.Encryption != nil && (opts.RowGroupRows-1)/opts.PageRows > math.MaxInt16 {
+		return opts, fmt.Errorf("export: encrypted Parquet row group requires %d pages, maximum is %d; increase ParquetPageRows/PARQUET_PAGE_ROWS or reduce ParquetRowGroupRows/PARQUET_ROW_GROUP_ROWS", (opts.RowGroupRows-1)/opts.PageRows+1, math.MaxInt16+1)
 	}
 	if opts.PageBufferSize == 0 {
 		opts.PageBufferSize = defaultParquetPageBuffer

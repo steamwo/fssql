@@ -43,12 +43,16 @@ type CopyRequest struct {
 	Format              string
 	Compression         string
 	ParquetRowGroupRows int
-	ParquetPageRows     int
-	Header              bool
-	Delimiter           byte
-	Quote               byte
-	EncryptionAlgorithm string
-	KeyID               string
+	// ParquetRowGroupBytes 是行组的逻辑字节软目标
+	ParquetRowGroupBytes int64
+	// ParquetRowGroupsPerFile 为正时启用清单提交的滚动数据集输出
+	ParquetRowGroupsPerFile int
+	ParquetPageRows         int
+	Header                  bool
+	Delimiter               byte
+	Quote                   byte
+	EncryptionAlgorithm     string
+	KeyID                   string
 }
 
 type CopyExportResult struct {
@@ -56,6 +60,10 @@ type CopyExportResult struct {
 	Rows   int64
 	Bytes  int64
 	Schema []exportpkg.Column
+	// ManifestURI 是多文件输出的最终清单地址
+	ManifestURI string
+	// Files 是滚动输出的文件级统计
+	Files []CopyExportFile
 }
 
 func NewExportCopyExecutor(config ExportCopyExecutorConfig) (*ExportCopyExecutor, error) {
@@ -90,7 +98,7 @@ func (e *ExportCopyExecutor) Run(q *query.Context, bound *binder.BoundCopyTo, pr
 	if err != nil {
 		return err
 	}
-	_, err = e.runPrepared(q, prepared, bound.Destination, writerConfig, sql, bound.Options.PublishMode)
+	_, err = e.runPrepared(q, prepared, bound.Destination, writerConfig, sql, bound.Options.PublishMode, bound.Options.ParquetRowGroupsPerFile)
 	return err
 }
 
@@ -130,10 +138,10 @@ func (e *ExportCopyExecutor) RunPrepared(q *query.Context, prepared *PreparedSQL
 			return CopyExportResult{}, err
 		}
 	}
-	return e.runPrepared(q, prepared, request.Destination, config, queryText, request.PublishMode)
+	return e.runPrepared(q, prepared, request.Destination, config, queryText, request.PublishMode, request.ParquetRowGroupsPerFile)
 }
 
-func (e *ExportCopyExecutor) runPrepared(q *query.Context, prepared *PreparedSQLQuery, destination string, writerConfig exportpkg.FileWriterConfig, queryText, publishMode string) (CopyExportResult, error) {
+func (e *ExportCopyExecutor) runPrepared(q *query.Context, prepared *PreparedSQLQuery, destination string, writerConfig exportpkg.FileWriterConfig, queryText, publishMode string, rowGroupsPerFile int) (CopyExportResult, error) {
 	if e == nil || e.config.Registry == nil || e.config.Buffers == nil || e.config.ManifestStore == nil {
 		return CopyExportResult{}, errors.New("session: COPY export executor is uninitialized")
 	}
@@ -164,6 +172,12 @@ func (e *ExportCopyExecutor) runPrepared(q *query.Context, prepared *PreparedSQL
 		return CopyExportResult{}, err
 	}
 
+	if err := validateCopyFileLimit(writerConfig, rowGroupsPerFile); err != nil {
+		return CopyExportResult{}, err
+	}
+	if rowGroupsPerFile > 0 {
+		return e.runRolling(q, prepared, destination, writerConfig, publishMode, queryText, rowGroupsPerFile, pool, factory)
+	}
 	root, filePath, err := copyDestination(destination)
 	if err != nil {
 		return CopyExportResult{}, err
@@ -198,8 +212,11 @@ func (e *ExportCopyExecutor) runPrepared(q *query.Context, prepared *PreparedSQL
 
 	queryFingerprint := fingerprintText(queryText)
 	exportIdentity := string(writerConfig.Format) + "\x00" + writerConfig.Compression
-	if writerConfig.Format == exportpkg.FormatParquet && (writerConfig.Parquet.RowGroupRows != exportpkg.DefaultParquetRowGroupRows || writerConfig.Parquet.PageRows != exportpkg.DefaultParquetPageRows) {
+	if writerConfig.Format == exportpkg.FormatParquet && (writerConfig.Parquet.RowGroupRows != 2048 || writerConfig.Parquet.PageRows != 512 || writerConfig.Parquet.RowGroupBytes != 0) {
 		exportIdentity += fmt.Sprintf("\x00row_group_rows=%d\x00page_rows=%d", writerConfig.Parquet.RowGroupRows, writerConfig.Parquet.PageRows)
+		if writerConfig.Parquet.RowGroupBytes != 0 {
+			exportIdentity += fmt.Sprintf("\x00row_group_bytes=%d", writerConfig.Parquet.RowGroupBytes)
+		}
 	}
 	if writerConfig.Parquet.Encryption != nil {
 		exportIdentity += "\x00" + writerConfig.Parquet.Encryption.Algorithm + "\x00" + writerConfig.Parquet.Encryption.KeyID
@@ -322,6 +339,7 @@ func copyWriterConfig(options binder.BoundCopyOptions, schema []exportpkg.Column
 	case binder.CopyParquet:
 		config.Format = exportpkg.FormatParquet
 		config.Parquet.RowGroupRows = options.ParquetRowGroupRows
+		config.Parquet.RowGroupBytes = options.ParquetRowGroupBytes
 		config.Parquet.PageRows = options.ParquetPageRows
 		if options.Encryption != nil {
 			config.Parquet.Encryption = &exportpkg.ParquetEncryptionConfig{Algorithm: options.Encryption.Algorithm, KeyID: options.Encryption.KeyID, Key: options.Encryption.Key()}
@@ -332,7 +350,7 @@ func copyWriterConfig(options binder.BoundCopyOptions, schema []exportpkg.Column
 	default:
 		return exportpkg.FileWriterConfig{}, fmt.Errorf("session: unsupported bound COPY format %q", options.Format)
 	}
-	return config, nil
+	return config, validateCopyFileLimit(config, options.ParquetRowGroupsPerFile)
 }
 
 func copyRequestWriterConfig(request CopyRequest, schema []exportpkg.Column) (exportpkg.FileWriterConfig, error) {
@@ -350,7 +368,7 @@ func copyRequestWriterConfig(request CopyRequest, schema []exportpkg.Column) (ex
 	if (request.ForceQuote || request.DuckDBCompatible) && format != "csv" {
 		return config, errors.New("session: CSV text options require CSV format")
 	}
-	if (request.ParquetRowGroupRows != 0 || request.ParquetPageRows != 0) && format != "parquet" {
+	if (request.ParquetRowGroupRows != 0 || request.ParquetRowGroupBytes != 0 || request.ParquetPageRows != 0) && format != "parquet" {
 		return config, errors.New("session: Parquet layout options require Parquet format")
 	}
 	switch format {
@@ -374,14 +392,18 @@ func copyRequestWriterConfig(request CopyRequest, schema []exportpkg.Column) (ex
 	case "parquet":
 		config.Format = exportpkg.FormatParquet
 		var err error
-		config.Parquet, err = exportpkg.NormalizeParquetLayout(exportpkg.ParquetWriteOptions{RowGroupRows: request.ParquetRowGroupRows, PageRows: request.ParquetPageRows})
+		config.Parquet = exportpkg.ParquetWriteOptions{RowGroupRows: request.ParquetRowGroupRows, RowGroupBytes: request.ParquetRowGroupBytes, PageRows: request.ParquetPageRows}
+		if request.EncryptionAlgorithm != "" || request.KeyID != "" {
+			config.Parquet.Encryption = &exportpkg.ParquetEncryptionConfig{Algorithm: request.EncryptionAlgorithm, KeyID: request.KeyID}
+		}
+		config.Parquet, err = exportpkg.NormalizeParquetLayout(config.Parquet)
 		if err != nil {
 			return exportpkg.FileWriterConfig{}, err
 		}
 	default:
 		return exportpkg.FileWriterConfig{}, fmt.Errorf("session: unsupported COPY format %q", request.Format)
 	}
-	return config, nil
+	return config, validateCopyFileLimit(config, request.ParquetRowGroupsPerFile)
 }
 
 func fingerprintText(value string) string {

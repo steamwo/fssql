@@ -315,7 +315,33 @@ if err != nil { return err }
 
 `destination` must use an enabled local/S3/FTP/FTPS/SFTP/WebDAV/WebDAVS driver and satisfy its selected publication mode. `CopyFormatCSV`, `CopyFormatJSON`, `CopyFormatNDJSON` and `CopyFormatParquet` select the format. Text output compression is `identity` (default), `gzip` or `zstd`; Parquet uses page compression `snappy` (default) or `identity`. Explicit `none` also disables compression. These defaults apply to both `CopyTo` and SQL COPY. CSV `Header` defaults to true; `Delimiter` and `Quote` configure single-byte separators/quoting. A failure returns a zero `ExportResult`; successful return follows final-object commit through the same export path as SQL COPY.
 
-`CopyOptions.ParquetRowGroupRows` and `ParquetPageRows` configure Parquet row-group and page sizes independently of input chunks, including encrypted output. SQL `COPY` accepts the same sizes through `PARQUET_ROW_GROUP_ROWS` and `PARQUET_PAGE_ROWS`. Zero selects 2048 rows per group and 512 rows per page, clamped to smaller groups. Positive page rows must fit in their effective group. Larger groups use the same DB memory budget.
+`CopyOptions.ParquetRowGroupRows`, `ParquetRowGroupBytes`, and `ParquetPageRows` configure Parquet layout independently of execution chunks, including encrypted output. With row-group rows omitted, the default targets are **122880 rows and 16 MiB of logical payload per group**, with 512 rows per page. The writer flushes at either row or byte target. It bounds fixed vector capacity before allocation, leaves memory for strings/encoding, and reduces capacity when the shared DB budget is small. A positive row-group row count with zero bytes retains fixed-row layout and strict allocation checks. Positive bytes enable byte-based flushing for any row target. Positive page rows must fit within the configured row target; omitted page rows are clamped for smaller targets.
+
+The byte target counts fixed value slots and external string payload. It is a soft layout target rather than a process-memory limit: a single larger row is accepted if managed memory allows it. Compression, encryption, source buffers, and metadata remain charged to the existing DB memory budget. Vector storage starts at one execution chunk and grows on demand while preserving NULL masks and string references. Small results do not preallocate the complete row-group target. Completed group buffers are released and the next group is allocated only when more input arrives.
+
+SQL `COPY` accepts `PARQUET_ROW_GROUP_ROWS`, `PARQUET_ROW_GROUP_BYTES`, and `PARQUET_PAGE_ROWS`. DuckDB-style `ROW_GROUP_SIZE` and `ROW_GROUP_SIZE_BYTES` are aliases for the first two and accept non-negative integer values. Alias duplicates are rejected. The changed default layout gets a different job identity; explicitly requesting the legacy 2048/512 layout with zero byte target preserves its existing identity.
+
+Encrypted Parquet still uses signed 16-bit ordinals: a single file supports at most **32768 row groups**, and a column chunk supports at most **32768 data pages**. Plaintext row groups/pages do not have these encryption limits. A fixed 122880-row layout permits 4026531840 rows when all groups are full; byte-based or early flushes reduce that capacity. Layout validation rejects an encrypted group with too many pages before opening output or resolving a typed API key. The writer never wraps encryption ordinals. See the [Parquet encryption specification](https://parquet.apache.org/docs/file-format/data-pages/encryption/#442-aad-suffix) and the equivalent [DuckDB writer check](https://github.com/duckdb/duckdb/blob/v1.4.3/extension/parquet/parquet_writer.cpp).
+
+For larger or unbounded query results, opt into rolling output:
+
+```go
+result, err := db.CopyTo(ctx, query, "s3://bucket/export-prefix", gosql.CopyOptions{
+    Format: gosql.CopyFormatParquet,
+    ParquetRowGroupRows: 122880,
+    ParquetRowGroupBytes: 16 << 20,
+    ParquetRowGroupsPerFile: 1024,
+})
+if err != nil { return err }
+// result.ManifestURI is the committed manifest.json
+// result.Files contains each file's URI, Rows, Bytes and Checksum
+```
+
+A positive `ParquetRowGroupsPerFile` (SQL: `ROW_GROUPS_PER_FILE`) treats the destination as a dataset directory/prefix; zero keeps single-file semantics. Rolling output requires atomic publication and conditional creation, supported and tested on Local/S3. The local destination directory must already exist. Encrypted output rejects a value above 32768. Rotation counts actual emitted groups, including groups flushed by bytes or memory capacity, and cuts a source chunk exactly at the file boundary. It keeps one active writer and executes the source query once, without repeated `LIMIT`/`OFFSET` queries. Query operators retain their existing memory/spill behavior. Each encrypted file has an independent file authentication identity.
+
+Files use unique `part-<job-id>-<index>.parquet` names. Each completed part records its row count, physical size, SHA-256, and publication identity in the job journal. After the complete query succeeds, conditional creation of `manifest.json` commits the dataset. `ExportResult.Rows` is the total input row count and `Bytes` sums the part-file sizes, excluding the manifest. Readers should use the committed manifest/file list, not a glob that could include parts from failed jobs. Existing manifests and parts are never overwritten.
+
+On failure/cancellation during query execution, no final manifest is published, the active incomplete file is aborted, and completed parts remain recorded as uncommitted job output. This does not provide query restart or automatic deletion of completed parts. With `ManifestDir` configured, `RecoverExport` can reconcile a COMMITTING or COMMITTED rolling manifest against all recorded file identities without executing SQL or resolving encryption keys. It refuses WRITING/FAILED jobs and changed files/manifests. Its recovery result describes the final manifest object (manifest URI, byte count and checksum). Interrupted in-progress file writes retain the underlying driver's staging/multipart cleanup requirements.
 
 Use `DB.CopyToWithArgs(ctx, query, destination, options, args...)` to bind value parameters in the source query.
 

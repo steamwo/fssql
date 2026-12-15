@@ -121,6 +121,10 @@ type BoundCopyOptions struct {
 	Delimiter   byte       // Delimiter 仅 CSV 有效；默认逗号。
 	Quote       byte       // Quote 仅 CSV 有效；默认双引号。
 	ParquetRowGroupRows int
+	// ParquetRowGroupBytes 是行组逻辑载荷软目标
+	ParquetRowGroupBytes int64
+	// ParquetRowGroupsPerFile 为正时按行组滚动到多个文件
+	ParquetRowGroupsPerFile int
 	ParquetPageRows     int
 }
 
@@ -419,6 +423,12 @@ func bindCopyOptions(destination string, options []ast.CopyOption) (BoundCopyOpt
 	var encryptedFormat bool
 	for _, option := range options {
 		name := strings.ToLower(option.Name.Name)
+		switch name {
+		case "row_group_size":
+			name = "parquet_row_group_rows"
+		case "row_group_size_bytes":
+			name = "parquet_row_group_bytes"
+		}
 		if _, ok := seen[name]; ok {
 			return BoundCopyOptions{}, fmt.Errorf("duplicate COPY option")
 		}
@@ -484,7 +494,7 @@ func bindCopyOptions(destination string, options []ast.CopyOption) (BoundCopyOpt
 			}
 			out.Header = value
 			csvSpecific = true
-		case "parquet_row_group_rows", "parquet_page_rows":
+		case "parquet_row_group_rows", "parquet_page_rows", "parquet_row_group_bytes", "row_groups_per_file":
 			literal, ok := option.Value.(*ast.LiteralExpr)
 			if !ok || literal.Kind != ast.LiteralInteger {
 				return BoundCopyOptions{}, fmt.Errorf("%s requires a non-negative integer", strings.ToUpper(name))
@@ -493,9 +503,14 @@ func bindCopyOptions(destination string, options []ast.CopyOption) (BoundCopyOpt
 			if err != nil || rows < 0 {
 				return BoundCopyOptions{}, fmt.Errorf("%s requires a non-negative integer", strings.ToUpper(name))
 			}
-			if name == "parquet_row_group_rows" {
+			switch name {
+			case "parquet_row_group_rows":
 				out.ParquetRowGroupRows = rows
-			} else {
+			case "parquet_row_group_bytes":
+				out.ParquetRowGroupBytes = int64(rows)
+			case "row_groups_per_file":
+				out.ParquetRowGroupsPerFile = rows
+			default:
 				out.ParquetPageRows = rows
 			}
 			parquetLayout = true

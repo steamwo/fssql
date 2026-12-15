@@ -17,8 +17,10 @@ import (
 )
 
 const (
-	// DefaultParquetRowGroupRows preserves the default export layout.
-	DefaultParquetRowGroupRows = 2048
+	// DefaultParquetRowGroupRows 与 DuckDB 的默认行组目标一致
+	DefaultParquetRowGroupRows = 122880
+	// DefaultParquetRowGroupBytes 限制默认行组的逻辑载荷，避免宽表随行数目标放大缓冲
+	DefaultParquetRowGroupBytes int64 = 16 << 20
 	// DefaultParquetPageRows is clamped to smaller row groups when omitted.
 	DefaultParquetPageRows   = 512
 	defaultParquetPageBuffer = 64 << 10
@@ -31,7 +33,9 @@ var (
 
 // ParquetWriteOptions controls row-group/page boundaries, internal compression and native encryption.
 type ParquetWriteOptions struct {
-	RowGroupRows   int
+	RowGroupRows int
+	// RowGroupBytes 是行组逻辑载荷的软上限，按输入批次检查；零表示仅按行数刷新
+	RowGroupBytes  int64
 	PageRows       int
 	PageBufferSize int
 	// Compression is an internal page codec. It defaults to snappy; identity disables compression.
@@ -53,6 +57,14 @@ type ParquetWriter struct {
 	totalRows int64
 	offset    int64
 	rowGroups []parquet.RowGroup
+	// rowGroupCapacity 是当前内存预算下实际分配的行组容量
+	rowGroupCapacity int
+	// allocatedRows 是向量当前实际容量，随输入按需扩展
+	allocatedRows int
+	// rowGroupBytes 是当前行组累计的逻辑载荷
+	rowGroupBytes int64
+	// rowGroupByteLimit 是结合固定向量分配后得到的实际字节目标
+	rowGroupByteLimit int64
 
 	metadataReservation *memory.Reservation
 	statisticsBytes     int64
@@ -127,44 +139,69 @@ func NewParquetWriter(schema []Column, opts ParquetWriteOptions, scope *memory.S
 	return w, nil
 }
 
+// WriteChunk 按行数和逻辑字节目标消费输入批次
 func (w *ParquetWriter) WriteChunk(ctx context.Context, chunk *vector.DataChunk) error {
+	_, err := w.writeChunk(ctx, chunk, 0, 0)
+	return err
+}
+
+// writeChunk 消费指定起点后的输入，达到文件行组上限时返回尚未消费的位置
+func (w *ParquetWriter) writeChunk(ctx context.Context, chunk *vector.DataChunk, start, groupLimit int) (int, error) {
 	if w == nil || w.terminal {
-		return ErrWriterClosed
+		return start, ErrWriterClosed
 	}
 	if err := validateChunkSchema(w.schema, chunk); err != nil {
-		return err
+		return start, err
 	}
 	if err := w.ensureStarted(ctx); err != nil {
-		return err
+		return start, err
 	}
 	var selection [vector.DefaultVectorSize]int
-	for srcRow := 0; srcRow < chunk.Cardinality; {
+	for srcRow := start; srcRow < chunk.Cardinality; {
 		if err := ctx.Err(); err != nil {
-			return err
+			return srcRow, err
 		}
-		space := w.opts.RowGroupRows - w.rowCount
-		take := chunk.Cardinality - srcRow
-		if take > space {
-			take = space
+		if groupLimit > 0 && len(w.rowGroups) >= groupLimit {
+			return srcRow, nil
+		}
+		if w.rows == nil {
+			if err := w.allocateRowGroup(); err != nil {
+				return srcRow, err
+			}
+		}
+		take := min(chunk.Cardinality-srcRow, w.rowGroupCapacity-w.rowCount)
+		var payloadBytes int64
+		if w.rowGroupByteLimit > 0 {
+			take, payloadBytes = parquetChunkPrefix(chunk, srcRow, take, w.rowGroupByteLimit-w.rowGroupBytes, w.rowCount == 0)
+			if take == 0 {
+				if err := w.flushRowGroup(ctx); err != nil {
+					return srcRow, err
+				}
+				continue
+			}
+		}
+		if err := w.ensureRowGroupCapacity(w.rowCount + take); err != nil {
+			return srcRow, err
 		}
 		for n := 0; n < take; n++ {
 			selection[n] = srcRow + n
 		}
 		for col := range w.schema {
 			if err := vector.CopySelectionInto(w.rows[col], w.rowCount, chunk.Columns[col], selection[:take]); err != nil {
-				return fmt.Errorf("export: parquet copy batch at row %d column %d: %w", srcRow, col, err)
+				return srcRow, fmt.Errorf("export: parquet copy batch at row %d column %d: %w", srcRow, col, err)
 			}
 		}
+		w.rowGroupBytes += payloadBytes
 		w.rowCount += take
 		w.totalRows += int64(take)
 		srcRow += take
-		if w.rowCount == w.opts.RowGroupRows {
-			if err := w.flushRowGroup(ctx, true); err != nil {
-				return err
+		if w.rowCount == w.rowGroupCapacity || (w.rowGroupByteLimit > 0 && w.rowGroupBytes >= w.rowGroupByteLimit) {
+			if err := w.flushRowGroup(ctx); err != nil {
+				return srcRow, err
 			}
 		}
 	}
-	return nil
+	return chunk.Cardinality, nil
 }
 
 func (w *ParquetWriter) Flush(ctx context.Context) error {
@@ -175,7 +212,7 @@ func (w *ParquetWriter) Flush(ctx context.Context) error {
 		return err
 	}
 	if w.rowCount > 0 {
-		if err := w.flushRowGroup(ctx, true); err != nil {
+		if err := w.flushRowGroup(ctx); err != nil {
 			return err
 		}
 	}
@@ -192,7 +229,7 @@ func (w *ParquetWriter) Close(ctx context.Context) (WriteResult, error) {
 		return WriteResult{}, w.fail(err)
 	}
 	if w.rowCount > 0 {
-		if err := w.flushRowGroup(ctx, false); err != nil {
+		if err := w.flushRowGroup(ctx); err != nil {
 			return WriteResult{}, w.fail(err)
 		}
 	}
@@ -286,12 +323,16 @@ func (w *ParquetWriter) ensureStarted(ctx context.Context) error {
 }
 
 func (w *ParquetWriter) allocateRowGroup() error {
-	if err := checkParquetRowGroupBudget(w.schema, w.opts.RowGroupRows, w.scope); err != nil {
+	capacity, byteLimit, err := parquetRowGroupCapacity(w.schema, w.opts, w.scope)
+	if err != nil {
 		return err
 	}
+	w.rowGroupCapacity, w.rowGroupByteLimit = capacity, byteLimit
+	w.rowGroupBytes = 0
+	initialRows := min(vector.DefaultVectorSize, w.rowGroupCapacity)
 	rows := make([]*vector.Vector, len(w.schema))
 	for i := range w.schema {
-		v, err := vector.NewFlat(w.scope, w.bm, w.schema[i].Type, w.opts.RowGroupRows)
+		v, err := vector.NewFlat(w.scope, w.bm, w.schema[i].Type, initialRows)
 		if err != nil {
 			for j := 0; j < i; j++ {
 				rows[j].Release()
@@ -301,6 +342,7 @@ func (w *ParquetWriter) allocateRowGroup() error {
 		rows[i] = v
 	}
 	w.rows = rows
+	w.allocatedRows = initialRows
 	w.rowCount = 0
 	return nil
 }
@@ -311,19 +353,19 @@ func parquetRowGroupOrdinal(encrypted bool, rowGroupCount int) (*int16, error) {
 		return nil, nil
 	}
 	if rowGroupCount > math.MaxInt16 {
-		return nil, errors.New("export: Parquet row-group ordinal exceeds int16")
+		return nil, fmt.Errorf("export: Parquet row-group ordinal exceeds int16: encrypted files support at most %d row groups (next ordinal=%d); increase ParquetRowGroupRows/PARQUET_ROW_GROUP_ROWS and ParquetRowGroupBytes/ROW_GROUP_SIZE_BYTES, or enable ParquetRowGroupsPerFile/ROW_GROUPS_PER_FILE to split the output", math.MaxInt16+1, rowGroupCount)
 	}
 	ordinal := int16(rowGroupCount)
 	return &ordinal, nil
 }
 
-func (w *ParquetWriter) flushRowGroup(ctx context.Context, allocateNext bool) error {
+func (w *ParquetWriter) flushRowGroup(ctx context.Context) error {
 	if w.rowCount == 0 {
 		return nil
 	}
 	ordinal, err := parquetRowGroupOrdinal(w.opts.Encryption != nil, len(w.rowGroups))
 	if err != nil {
-		return err
+		return fmt.Errorf("%w (row_group_rows=%d, row_group_bytes=%d, effective_group_rows=%d, page_rows=%d)", err, w.opts.RowGroupRows, w.opts.RowGroupBytes, w.rowGroupCapacity, w.opts.PageRows)
 	}
 	group := parquet.RowGroup{Columns: make([]parquet.ColumnChunk, len(w.schema)), NumRows: int64(w.rowCount), Ordinal: ordinal}
 	groupStart := w.offset
@@ -357,9 +399,6 @@ func (w *ParquetWriter) flushRowGroup(ctx context.Context, allocateNext bool) er
 	}
 	w.rowGroups = append(w.rowGroups, group)
 	w.releaseRowGroup()
-	if allocateNext {
-		return w.allocateRowGroup()
-	}
 	return nil
 }
 
@@ -540,7 +579,7 @@ func (w *ParquetWriter) writeColumnChunk(ctx context.Context, col int, rowGroupO
 		totalUncompressed += int64(headerOnDisk + body.Len())
 		totalCompressed += int64(headerOnDisk + compressedPageSize)
 		pages.trim()
-		if pageOrdinal == math.MaxInt16 && pageStart+count < w.rowCount {
+		if w.opts.Encryption != nil && pageOrdinal == math.MaxInt16 && pageStart+count < w.rowCount {
 			return parquet.ColumnChunk{}, totalUncompressed, totalCompressed, errors.New("export: Parquet page ordinal exceeds int16")
 		}
 		pageOrdinal++
@@ -643,6 +682,7 @@ func (w *ParquetWriter) releaseRowGroup() {
 		}
 	}
 	w.rows = nil
+	w.allocatedRows = 0
 	w.rowCount = 0
 }
 

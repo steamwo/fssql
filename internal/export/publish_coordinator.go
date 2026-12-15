@@ -217,6 +217,9 @@ func (c *PublishCoordinator) Recover(ctx context.Context, job string) (ExportRec
 	}
 	defer metadata.Release()
 	if m.ManifestVersion == 1 {
+		if m.Consistency == RollingParquetConsistency {
+			return c.recoverRollingParquet(ctx, store, m)
+		}
 		return c.recoverV1(ctx, m)
 	}
 	driver, err := c.driver(ctx, m)

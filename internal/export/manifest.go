@@ -51,9 +51,11 @@ type PublishedObjectIdentity struct {
 func (i PublishedObjectIdentity) Stable() bool { return i.ETag != "" || i.VersionID != "" }
 
 type FileEntry struct {
-	Path              string                   `json:"path"`
-	State             FileState                `json:"state"`
-	Size              int64                    `json:"size,omitempty"`
+	Path  string    `json:"path"`
+	State FileState `json:"state"`
+	Size  int64     `json:"size,omitempty"`
+	// Rows 是滚动输出文件的行数，旧清单可省略
+	Rows              int64                    `json:"rows,omitempty"`
 	Checksum          string                   `json:"checksum,omitempty"`
 	PublishedIdentity *PublishedObjectIdentity `json:"published_identity,omitempty"`
 }
@@ -138,7 +140,7 @@ func (m *Manifest) Validate() error {
 		if !validFileState(f.State) {
 			return fmt.Errorf("%w: file %q has unknown state %q", ErrInvalidManifest, f.Path, f.State)
 		}
-		if f.Size < 0 {
+		if f.Size < 0 || f.Rows < 0 {
 			return fmt.Errorf("%w: file %q has negative size", ErrInvalidManifest, f.Path)
 		}
 		if f.PublishedIdentity != nil {

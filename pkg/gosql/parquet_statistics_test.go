@@ -28,7 +28,7 @@ func parquetStatisticsFixture(tb testing.TB) (*local.Driver, vfs.URI, vfs.Object
 	if err != nil {
 		tb.Fatal(err)
 	}
-	result, err := db.CopyTo(context.Background(), "SELECT range AS id FROM range(8192)", uri.String(), CopyOptions{Format: CopyFormatParquet, Compression: "identity"})
+	result, err := db.CopyTo(context.Background(), "SELECT range AS id FROM range(8192)", uri.String(), CopyOptions{Format: CopyFormatParquet, Compression: "identity", ParquetRowGroupRows: 2048, ParquetPageRows: 512})
 	if err != nil || result.Rows != 8192 || db.MemoryUsed() != 0 {
 		tb.Fatalf("copy=%+v memory=%d error=%v", result, db.MemoryUsed(), err)
 	}

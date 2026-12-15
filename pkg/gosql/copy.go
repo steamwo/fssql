@@ -43,8 +43,14 @@ type CopyOptions struct {
 	PublishMode CopyPublishMode
 	Format      CopyFormat
 	Compression string
-	// ParquetRowGroupRows defaults to 2048 when zero; only valid for Parquet.
+	// ParquetRowGroupRows 为零时默认以 122880 行和 16 MiB 逻辑载荷为目标
+	// 仅适用于 Parquet；加密文件最多包含 32768 个行组
 	ParquetRowGroupRows int
+	// ParquetRowGroupBytes 是逻辑载荷软目标，零且未指定行数时默认 16 MiB
+	ParquetRowGroupBytes int64
+	// ParquetRowGroupsPerFile 为正时将 destination 视为目录，按行组滚动并提交 manifest.json
+	// 零保持单文件输出；加密文件的该值不得超过 32768
+	ParquetRowGroupsPerFile int
 	// ParquetPageRows defaults to min(512, row-group rows) when zero.
 	// It must not exceed the effective row-group size; only valid for Parquet.
 	ParquetPageRows int
@@ -66,6 +72,22 @@ type ExportResult struct {
 	Rows    int64
 	Bytes   int64
 	Columns []Column
+	// ManifestURI 是滚动输出成功提交的清单地址，单文件输出为空
+	ManifestURI string
+	// Files 是已提交清单中的文件列表，单文件输出为空
+	Files []ExportFile
+}
+
+// ExportFile 描述滚动数据集中一个已完成的文件
+type ExportFile struct {
+	// URI 是文件的完整 VFS 地址
+	URI string
+	// Rows 是文件行数
+	Rows int64
+	// Bytes 是文件物理字节数
+	Bytes int64
+	// Checksum 是文件完整字节的 SHA-256
+	Checksum string
 }
 
 // CopyTo binds query once and sends its native chunks through the same Export/VFS
@@ -85,17 +107,19 @@ func (db *DB) CopyToWithArgs(ctx context.Context, querySQL, destination string, 
 		header = *options.Header
 	}
 	request := session.CopyRequest{
-		PublishMode:         string(options.PublishMode),
-		Destination:         destination,
-		Format:              string(options.Format),
-		Compression:         options.Compression,
-		ParquetRowGroupRows: options.ParquetRowGroupRows,
-		ParquetPageRows:     options.ParquetPageRows,
-		Header:              header,
-		Delimiter:           options.Delimiter,
-		Quote:               options.Quote,
-		ForceQuote:          options.ForceQuote,
-		DuckDBCompatible:    options.DuckDBCompatible,
+		PublishMode:             string(options.PublishMode),
+		Destination:             destination,
+		Format:                  string(options.Format),
+		Compression:             options.Compression,
+		ParquetRowGroupRows:     options.ParquetRowGroupRows,
+		ParquetRowGroupBytes:    options.ParquetRowGroupBytes,
+		ParquetRowGroupsPerFile: options.ParquetRowGroupsPerFile,
+		ParquetPageRows:         options.ParquetPageRows,
+		Header:                  header,
+		Delimiter:               options.Delimiter,
+		Quote:                   options.Quote,
+		ForceQuote:              options.ForceQuote,
+		DuckDBCompatible:        options.DuckDBCompatible,
 	}
 	if options.Encryption != nil {
 		request.EncryptionAlgorithm = options.Encryption.Algorithm
@@ -106,5 +130,9 @@ func (db *DB) CopyToWithArgs(ctx context.Context, querySQL, destination string, 
 	if err := errors.Join(runErr, closeErr); err != nil {
 		return ExportResult{}, err
 	}
-	return ExportResult{JobID: result.JobID, Rows: result.Rows, Bytes: result.Bytes, Columns: append([]Column(nil), columns...)}, nil
+	out := ExportResult{JobID: result.JobID, Rows: result.Rows, Bytes: result.Bytes, Columns: append([]Column(nil), columns...), ManifestURI: result.ManifestURI}
+	for _, file := range result.Files {
+		out.Files = append(out.Files, ExportFile{URI: file.URI, Rows: file.Rows, Bytes: file.Bytes, Checksum: file.Checksum})
+	}
+	return out, nil
 }

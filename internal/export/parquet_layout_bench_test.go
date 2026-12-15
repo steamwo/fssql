@@ -21,7 +21,7 @@ func BenchmarkParquetLayout(b *testing.B) {
 		b.Run(fmt.Sprint(columns), func(b *testing.B) {
 			const rows = 100_000
 			schema, chunks := parquetLayoutFixture(b, columns, rows)
-			for _, layout := range [][2]int{{2048, 512}, {8192, 512}, {2048, 2048}, {8192, 2048}, {32768, 2048}} {
+			for _, layout := range [][2]int{{0, 0}, {2048, 512}, {8192, 512}, {2048, 2048}, {8192, 2048}, {32768, 2048}} {
 				b.Run(fmt.Sprintf("r%d_p%d", layout[0], layout[1]), func(b *testing.B) {
 					ctx := context.Background()
 					root := b.TempDir()
@@ -146,4 +146,32 @@ func parquetLayoutFixture(tb testing.TB, columns, rows int) ([]Column, []*vector
 		chunks = append(chunks, chunk)
 	}
 	return schema, chunks
+}
+
+// BenchmarkParquetSmallLayout 对比小结果集使用默认目标和传统小行组的分配开销
+func BenchmarkParquetSmallLayout(b *testing.B) {
+	schema, chunks := parquetLayoutFixture(b, 4, 1000)
+	for _, rows := range []int{0, 2048} {
+		b.Run(fmt.Sprint(rows), func(b *testing.B) {
+			var peak int64
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				scope := memory.NewManager(64 << 20).NewScope()
+				writer, err := NewParquetWriter(schema, ParquetWriteOptions{RowGroupRows: rows}, scope, memory.NewBufferManager(nil), &captureSink{})
+				if err != nil {
+					b.Fatal(err)
+				}
+				for _, chunk := range chunks {
+					if err := writer.WriteChunk(context.Background(), chunk); err != nil {
+						b.Fatal(err)
+					}
+				}
+				if _, err := writer.Close(context.Background()); err != nil || scope.Used() != 0 {
+					b.Fatalf("close=%v used=%d", err, scope.Used())
+				}
+				peak = max(peak, scope.Peak())
+			}
+			b.ReportMetric(float64(peak), "writer-managed-peak-B")
+		})
+	}
 }
