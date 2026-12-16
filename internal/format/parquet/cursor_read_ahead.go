@@ -26,6 +26,9 @@ func (c *ColumnCursor) windowBytes(offset int64) []byte {
 // A sequential S3 read already needs the next page. Include its header in
 // the same GET, but never start a speculative window while skipping rows.
 func (c *ColumnCursor) startSequentialWindow(ctx context.Context) error {
+	if c.copyPrefetch != nil {
+		return nil
+	}
 	if c.uri.Scheme != "s3" || c.offset >= c.end || len(c.windowBytes(c.offset)) >= int(initialPageHeaderProbe) {
 		return nil
 	}
@@ -66,6 +69,9 @@ func (c *ColumnCursor) readPageBody(ctx context.Context, offset, length int64) (
 	}
 	if offset < 0 || length < 0 || offset > c.end || length > c.end-offset {
 		return nil, errors.New("parquet: page body exceeds column chunk bounds")
+	}
+	if c.copyPrefetch != nil {
+		return c.readRange(ctx, offset, length, memory.TagParquetCompressed)
 	}
 	if int64(len(c.windowBytes(offset))) >= length {
 		return c.readRange(ctx, offset, length, memory.TagParquetCompressed)

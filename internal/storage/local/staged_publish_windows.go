@@ -15,6 +15,20 @@ func publishFileID(f *os.File) (string, error) {
 	return fmt.Sprintf("%08x-%08x%08x", i.VolumeSerialNumber, i.FileIndexHigh, i.FileIndexLow), nil
 }
 
+// Share deletion so the same inode can move to its final name, but deny writes
+// (including existing writable handles) until the coordinator releases it.
+func openPublishVerifyGuard(path string) (*os.File, error) {
+	p, err := syscall.UTF16PtrFromString(path)
+	if err != nil {
+		return nil, err
+	}
+	h, err := syscall.CreateFile(p, syscall.GENERIC_READ, syscall.FILE_SHARE_READ|syscall.FILE_SHARE_DELETE, nil, syscall.OPEN_EXISTING, syscall.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		return nil, err
+	}
+	return os.NewFile(uintptr(h), path), nil
+}
+
 // Publication uses a no-replace hard link, as the existing local writer does.
 // Windows does not provide the Unix directory fsync contract via os.File.Sync.
 func syncPublishDirectory(string) error { return nil }

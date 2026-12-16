@@ -80,6 +80,7 @@ type ColumnCursor struct {
 	hasPending      bool
 	dictionary      *vector.Vector
 	readWindow      *memory.Buffer
+	copyPrefetch    *compressedPrefetch
 	windowAt        int64
 	pruning         bool // predicate cursors must decide before reading each body
 	cachedHeader    PageHeader
@@ -128,6 +129,10 @@ func (c *ColumnCursor) Close() {
 		return
 	}
 	c.closed = true
+	if c.copyPrefetch != nil {
+		c.copyPrefetch.close()
+		c.copyPrefetch = nil
+	}
 	if c.reader != nil {
 		_ = c.reader.Close()
 		c.reader = nil
@@ -169,6 +174,14 @@ func (c *ColumnCursor) readRange(ctx context.Context, offset, length int64, tag 
 	}
 	if length == 0 {
 		return c.bm.Allocate(c.scope, tag, 0)
+	}
+	if c.copyPrefetch != nil {
+		b, err := c.copyPrefetch.read(ctx, offset, length, tag)
+		if !errors.Is(err, memory.ErrLimitExceeded) {
+			return b, err
+		}
+		c.copyPrefetch.close()
+		c.copyPrefetch = nil
 	}
 	if cached := c.windowBytes(offset); int64(len(cached)) >= length {
 		buffer, err := c.bm.Allocate(c.scope, tag, int(length))

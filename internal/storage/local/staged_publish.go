@@ -129,8 +129,10 @@ type localPublishHandle struct {
 	bm                  *memory.BufferManager
 	written             int64
 	sealed              bool
-	legacyReplace       bool // only the retained AtomicPublishWrite adapter may overwrite
-	legacyWrite         bool // retains the legacy fsync/identity contract without a read buffer
+	legacyReplace       bool     // only the retained AtomicPublishWrite adapter may overwrite
+	legacyWrite         bool     // retains the legacy fsync/identity contract without a read buffer
+	verifyGuard         *os.File // optional OS-enforced denial of writes through publication
+	verified            *vfs.WriteEvidence
 }
 
 func (h *localPublishHandle) Write(ctx context.Context, p []byte) (int, error) {
@@ -249,6 +251,27 @@ func (h *localPublishHandle) Verify(ctx context.Context, s vfs.SealedObject, fin
 	if before.Size() != s.Size {
 		return vfs.ObjectIdentity{}, conflict
 	}
+	if h.verifyGuard != nil {
+		guard, err := h.verifyGuard.Stat()
+		if err != nil {
+			return vfs.ObjectIdentity{}, err
+		}
+		if !os.SameFile(guard, before) || guard.Size() != s.Size {
+			return vfs.ObjectIdentity{}, conflict
+		}
+	}
+	// Only reuse a physical digest while the OS prevents writes to that inode.
+	// A path replacement is still detected above by the persisted ownership ID.
+	if h.verifyGuard != nil && h.verified != nil && h.verified.Size == s.Size && h.verified.Checksum == s.Checksum {
+		current, err := os.Lstat(p)
+		if err != nil {
+			return vfs.ObjectIdentity{}, err
+		}
+		if !os.SameFile(before, current) {
+			return vfs.ObjectIdentity{}, conflict
+		}
+		return vfs.ObjectIdentity{Size: s.Size, SnapshotID: "sha256:" + s.Checksum}, nil
+	}
 	buf, err := h.bm.Allocate(h.scope, memory.TagExportBuffer, 64<<10)
 	if err != nil {
 		return vfs.ObjectIdentity{}, err
@@ -289,11 +312,21 @@ func (h *localPublishHandle) Verify(ctx context.Context, s vfs.SealedObject, fin
 	if !os.SameFile(before, current) || !os.SameFile(before, after) || !before.ModTime().Equal(after.ModTime()) || after.Size() != size || size != s.Size || hex.EncodeToString(digest.Sum(nil)) != s.Checksum {
 		return vfs.ObjectIdentity{}, conflict
 	}
+	if h.verifyGuard != nil {
+		h.verified = &vfs.WriteEvidence{Size: s.Size, Checksum: s.Checksum}
+	}
 	return vfs.ObjectIdentity{Size: size, SnapshotID: "sha256:" + s.Checksum}, nil
 }
 
 func (h *localPublishHandle) Publish(ctx context.Context, s vfs.SealedObject) (vfs.ObjectIdentity, error) {
 	if !h.legacyWrite {
+		if h.verifyGuard == nil {
+			guard, err := openPublishVerifyGuard(h.stage)
+			if err != nil {
+				return vfs.ObjectIdentity{}, err
+			}
+			h.verifyGuard = guard
+		}
 		if _, err := h.Verify(ctx, s, false); err != nil {
 			return vfs.ObjectIdentity{}, err
 		}
@@ -346,10 +379,15 @@ func (h *localPublishHandle) Abort(ctx context.Context, _ *vfs.SealedObject) err
 }
 
 func (h *localPublishHandle) Release() error {
+	var guardErr error
+	if h.verifyGuard != nil {
+		guardErr = h.verifyGuard.Close()
+		h.verifyGuard, h.verified = nil, nil
+	}
 	if h.file == nil {
-		return nil
+		return guardErr
 	}
 	err := h.file.Close()
 	h.file = nil
-	return err
+	return errors.Join(guardErr, err)
 }

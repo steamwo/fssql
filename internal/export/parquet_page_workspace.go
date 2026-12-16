@@ -16,6 +16,7 @@ type parquetPageWorkspace struct {
 	body       *parquetPageBuffer
 	compressed *memory.Buffer
 	frame      *memory.Buffer
+	reuseFrame bool // compressed COPY retains bounded geometric frame capacity
 }
 
 func (p *parquetPageWorkspace) page() (*parquetPageBuffer, error) {
@@ -78,11 +79,29 @@ func (p *parquetPageWorkspace) encrypt(w *ParquetWriter, plain []byte, module in
 	if err != nil {
 		return nil, err
 	}
-	buf, err := p.buffer(&p.frame, size)
+	buf, err := p.frameBuffer(size)
 	if err != nil {
 		return nil, err
 	}
 	return sealParquetModule(buf, w.opts.Encryption, w.fileAAD[:], module, rowGroup, column, page, plain)
+}
+
+func (p *parquetPageWorkspace) frameBuffer(size int) ([]byte, error) {
+	capacity := size
+	if p.reuseFrame && size <= 1<<20 {
+		capacity = 1
+		for capacity < size {
+			capacity *= 2
+		}
+	}
+	buf, err := p.buffer(&p.frame, capacity)
+	if errors.Is(err, memory.ErrLimitExceeded) && capacity != size {
+		buf, err = p.buffer(&p.frame, size)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return buf[:size], nil
 }
 
 func (p *parquetPageWorkspace) releaseFrame() {

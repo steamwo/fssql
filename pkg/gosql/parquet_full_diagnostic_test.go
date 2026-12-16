@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -84,17 +85,31 @@ func TestRealParquetFullDiagnostic(t *testing.T) {
 	t.Logf("views=%s source_bytes=%d requests=%d bytes=%d", time.Since(start), stats.sourceBytes.Load(), stats.requests.Load(), stats.bytes.Load())
 	output := filepath.Join(root, "encrypted.parquet")
 	uri, _ := FileURI(output)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	observe := perfObserve(root)
+	defer observe()
 	done := make(chan struct{})
+	var managedPeak atomic.Int64
 	defer close(done)
 	start = time.Now()
 	go func() {
-		ticker := time.NewTicker(15 * time.Second)
+		ticker := time.NewTicker(100 * time.Millisecond)
 		defer ticker.Stop()
+		lastProgress := time.Now()
 		for {
 			select {
 			case <-done:
 				return
 			case <-ticker.C:
+				used := db.MemoryUsed()
+				if used > managedPeak.Load() {
+					managedPeak.Store(used)
+				}
+				if time.Since(lastProgress) < 15*time.Second {
+					continue
+				}
+				lastProgress = time.Now()
 				var disk int64
 				_ = filepath.WalkDir(root, func(p string, d os.DirEntry, e error) error {
 					if e == nil && !d.IsDir() {
@@ -110,6 +125,10 @@ func TestRealParquetFullDiagnostic(t *testing.T) {
 	}()
 	result, err := db.CopyTo(ctx, "SELECT * FROM S3Object", uri, CopyOptions{Format: CopyFormatParquet, Encryption: &ParquetEncryptionOptions{Algorithm: ParquetAES128GCM, KeyID: "diag"}})
 	elapsed := time.Since(start)
+	runtime.ReadMemStats(&after)
+	peakRSS, peakHeap, _, _, _ := observe()
+	t.Logf("MANAGED peak_bytes=%d", managedPeak.Load())
+	t.Logf("MEMORY allocated_bytes=%d gc_cycles=%d gc_pause=%s peak_rss=%d peak_heap=%d", after.TotalAlloc-before.TotalAlloc, after.NumGC-before.NumGC, time.Duration(after.PauseTotalNs-before.PauseTotalNs), peakRSS, peakHeap)
 	t.Logf("FULL_COPY elapsed=%s rows=%d output_bytes=%d source_bytes=%d requests=%d read_bytes=%d headers_sum=%s body_read_sum=%s memory_after=%d err=%v", elapsed, result.Rows, result.Bytes, stats.sourceBytes.Load(), stats.requests.Load(), stats.bytes.Load(), time.Duration(stats.headerNS.Load()), time.Duration(stats.readNS.Load()), db.MemoryUsed(), err)
 	if err != nil {
 		t.Fatal(err)

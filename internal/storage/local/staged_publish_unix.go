@@ -29,3 +29,7 @@ func syncPublishDirectory(path string) error {
 }
 
 func publishStagedFile(stage, final string) error { return os.Link(stage, final) }
+
+// Advisory locks cannot prevent uncooperative writes. Keep physical verification
+// on platforms without an enforced write-denial handle.
+func openPublishVerifyGuard(string) (*os.File, error) { return nil, nil }

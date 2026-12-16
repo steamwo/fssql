@@ -6,6 +6,7 @@ import (
 	"hash/crc32"
 	"math"
 
+	"github.com/steamwo/fssql/internal/core/memory"
 	"github.com/steamwo/fssql/internal/storage/fileset"
 )
 
@@ -75,6 +76,7 @@ func (f *CompressedFile) VisitColumn(ctx context.Context, group, col int, visit 
 		return err
 	}
 	defer c.Close()
+	c.startCopyPrefetch(ctx)
 	var values int64
 	dictionary, data := false, false
 	for c.offset < c.end {
@@ -119,17 +121,54 @@ func (f *CompressedFile) VisitColumn(ctx context.Context, group, col int, visit 
 		default:
 			return errors.New("parquet: unsupported copied page type")
 		}
-		body, err := c.readPageBody(ctx, c.offset+int64(size), int64(h.CompressedPageSize))
+		bodyAt, bodySize := c.offset+int64(size), int64(h.CompressedPageSize)
+		var payload []byte
+		if bodySize == 0 {
+			payload = []byte{}
+		}
+		if c.copyPrefetch != nil && bodySize > 0 {
+			cached, e := c.copyPrefetch.bytes(bodyAt)
+			if e == nil && int64(len(cached)) >= bodySize {
+				payload = cached[:bodySize]
+			}
+			if e != nil && !errors.Is(e, memory.ErrLimitExceeded) {
+				return e
+			}
+			if errors.Is(e, memory.ErrLimitExceeded) {
+				c.copyPrefetch.close()
+				c.copyPrefetch = nil
+			}
+		}
+		var body *memory.Buffer
+		if payload == nil {
+			body, err = c.readPageBody(ctx, bodyAt, bodySize)
+			if err == nil {
+				payload = body.Bytes()[:int(h.CompressedPageSize)]
+			}
+		}
 		if err != nil {
 			return err
 		}
-		payload := body.Bytes()[:int(h.CompressedPageSize)]
+		// Optional read-ahead must leave room for the visitor's encrypted frame,
+		// including geometric capacity and a large page header. Evict it before
+		// the callback rather than turning a formerly fitting page into a failure.
+		if c.copyPrefetch != nil && c.scope.Available() >= 0 && c.scope.Available() < 2*bodySize+2*maxPageHeaderProbe {
+			if body == nil && bodySize > 0 {
+				body = c.copyPrefetch.takeOwner(bodyAt)
+			}
+			c.copyPrefetch.close()
+			c.copyPrefetch = nil
+		}
 		if h.CRC != nil && uint32(*h.CRC) != crc32.ChecksumIEEE(payload) {
-			body.Release()
+			if body != nil {
+				body.Release()
+			}
 			return errors.New("parquet: copied page checksum mismatch")
 		}
 		err = visit(h, payload)
-		body.Release()
+		if body != nil {
+			body.Release()
+		}
 		if err != nil {
 			return err
 		}

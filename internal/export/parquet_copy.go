@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 
+	"github.com/steamwo/fssql/internal/core/memory"
 	"github.com/steamwo/fssql/internal/format/parquet"
 )
 
@@ -27,7 +28,7 @@ func (w *ParquetWriter) copyCompressedFile(ctx context.Context, source *parquet.
 	if err := w.ensureStarted(ctx); err != nil {
 		return err
 	}
-	pages := &parquetPageWorkspace{scope: w.scope, bm: w.bm}
+	pages := &parquetPageWorkspace{scope: w.scope, bm: w.bm, reuseFrame: true}
 	defer pages.release()
 	for groupIndex, original := range meta.RowGroups {
 		ordinal, err := parquetRowGroupOrdinal(true, groupIndex)
@@ -73,27 +74,20 @@ func (w *ParquetWriter) copyCompressedFile(ctx context.Context, source *parquet.
 				if err != nil {
 					return err
 				}
-				frame, err := pages.encrypt(w, header, headerModule, *ordinal, int16(col), pageOrdinal)
+				headerSize, totalSize, err := w.writeCopiedPage(ctx, pages, header, body, headerModule, bodyModule, *ordinal, int16(col), pageOrdinal)
 				if err != nil {
 					return err
 				}
-				headerSize := len(frame)
-				if err := w.writeBytes(ctx, frame); err != nil {
-					return err
-				}
-				frame, err = pages.encrypt(w, body, bodyModule, *ordinal, int16(col), pageOrdinal)
-				if err != nil {
-					return err
-				}
-				if err := w.writeBytes(ctx, frame); err != nil {
-					return err
-				}
-				m.TotalCompressedSize += int64(headerSize + len(frame))
+				m.TotalCompressedSize += int64(totalSize)
 				m.TotalUncompressedSize += int64(headerSize) + int64(h.UncompressedPageSize)
 				if !dictionary {
 					page++
 				}
-				pages.releaseFrame()
+				// Retain ordinary frame capacity across pages while leaving ample
+				// room for the next input window/body under the shared budget.
+				if pages.frame != nil && (pages.frame.Len() > 1<<20 || w.scope.Available() >= 0 && w.scope.Available() < max(8<<20, int64(pages.frame.Len())*8)) {
+					pages.releaseFrame()
+				}
 				return nil
 			})
 			if err != nil {
@@ -110,4 +104,42 @@ func (w *ParquetWriter) copyCompressedFile(ctx context.Context, source *parquet.
 	meta.RowGroups = w.rowGroups
 	w.copiedMetadata = &meta
 	return nil
+}
+
+// Coalesce the two unchanged modular-encryption frames into one output write.
+// Exact separate frames remain available when the combined buffer cannot fit.
+func (w *ParquetWriter) writeCopiedPage(ctx context.Context, p *parquetPageWorkspace, header, body []byte, hm, bm int8, group, col, page int16) (int, int, error) {
+	hs, err := parquetEncryptedFrameSize(len(header))
+	if err != nil {
+		return 0, 0, err
+	}
+	bs, err := parquetEncryptedFrameSize(len(body))
+	if err != nil {
+		return 0, 0, err
+	}
+	buf, err := p.frameBuffer(hs + bs)
+	if errors.Is(err, memory.ErrLimitExceeded) {
+		frame, e := p.encrypt(w, header, hm, group, col, page)
+		if e != nil {
+			return 0, 0, e
+		}
+		if e = w.writeBytes(ctx, frame); e != nil {
+			return 0, 0, e
+		}
+		frame, e = p.encrypt(w, body, bm, group, col, page)
+		if e != nil {
+			return 0, 0, e
+		}
+		return hs, hs + bs, w.writeBytes(ctx, frame)
+	}
+	if err != nil {
+		return 0, 0, err
+	}
+	if _, err = sealParquetModule(buf[:hs], w.opts.Encryption, w.fileAAD[:], hm, group, col, page, header); err != nil {
+		return 0, 0, err
+	}
+	if _, err = sealParquetModule(buf[hs:], w.opts.Encryption, w.fileAAD[:], bm, group, col, page, body); err != nil {
+		return 0, 0, err
+	}
+	return hs, hs + bs, w.writeBytes(ctx, buf)
 }

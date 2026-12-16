@@ -3,6 +3,8 @@ package export
 import (
 	"bytes"
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -15,6 +17,74 @@ import (
 	"github.com/steamwo/fssql/internal/core/vector"
 	"github.com/steamwo/fssql/internal/format/parquet"
 )
+
+func TestCopiedParquetFrameReuseAndBudget(t *testing.T) {
+	for _, limit := range []int64{256, 1 << 20} {
+		t.Run(fmt.Sprint(limit), func(t *testing.T) {
+			scope := memory.NewManager(limit).NewScope()
+			allocations := 0
+			p := &parquetPageWorkspace{scope: scope, reuseFrame: true, bm: memory.NewBufferManager(func(n int) ([]byte, error) { allocations++; return make([]byte, n), nil })}
+			defer p.release()
+			key := bytes.Repeat([]byte{7}, 16)
+			w := &ParquetWriter{opts: ParquetWriteOptions{Encryption: &ParquetEncryptionConfig{Algorithm: ParquetAES128GCM, KeyID: "test", Key: key}}}
+			copy(w.fileAAD[:], "12345678")
+			block, _ := aes.NewCipher(key)
+			gcm, _ := cipher.NewGCM(block)
+			for i := 0; i < 30; i++ {
+				plain := bytes.Repeat([]byte{byte(i)}, 129+i)
+				frame, err := p.encrypt(w, plain, parquetModuleDataPage, 0, 0, int16(i))
+				if err != nil {
+					t.Fatal(err)
+				}
+				got, err := gcm.Open(nil, frame[4:16], frame[16:], parquetModuleAAD(w.fileAAD[:], parquetModuleDataPage, 0, 0, int16(i)))
+				if err != nil || !bytes.Equal(got, plain) {
+					t.Fatalf("frame=%d error=%v", i, err)
+				}
+			}
+			if allocations != 1 {
+				t.Fatalf("frame allocations=%d", allocations)
+			}
+			p.release()
+			if scope.Used() != 0 {
+				t.Fatalf("managed leak=%d", scope.Used())
+			}
+		})
+	}
+	// Rounded capacity is optional; an exact frame must still fit a tight budget.
+	scope := memory.NewManager(200).NewScope()
+	p := &parquetPageWorkspace{scope: scope, bm: memory.NewBufferManager(nil), reuseFrame: true}
+	w := &ParquetWriter{opts: ParquetWriteOptions{Encryption: &ParquetEncryptionConfig{Algorithm: ParquetAES128GCM, KeyID: "test", Key: make([]byte, 16)}}}
+	if _, err := p.encrypt(w, make([]byte, 160), parquetModuleDataPage, 0, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if scope.Used() != 192 {
+		t.Fatalf("exact fallback bytes=%d", scope.Used())
+	}
+	p.release()
+}
+
+func BenchmarkCopiedParquetFrame(b *testing.B) {
+	for _, reuse := range []bool{false, true} {
+		b.Run(fmt.Sprintf("reuse=%v", reuse), func(b *testing.B) {
+			scope := memory.NewManager(16 << 20).NewScope()
+			p := &parquetPageWorkspace{scope: scope, bm: memory.NewBufferManager(nil), reuseFrame: reuse}
+			defer p.release()
+			w := &ParquetWriter{opts: ParquetWriteOptions{Encryption: &ParquetEncryptionConfig{Algorithm: ParquetAES128GCM, KeyID: "test", Key: make([]byte, 16)}}}
+			plain := make([]byte, 170<<10)
+			b.ReportAllocs()
+			b.SetBytes(int64(len(plain)))
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, err := p.encrypt(w, plain[:len(plain)-i%1024], parquetModuleDataPage, 0, 0, int16(i%32768)); err != nil {
+					b.Fatal(err)
+				}
+				if !reuse {
+					p.releaseFrame()
+				}
+			}
+		})
+	}
+}
 
 func TestParquetPageWorkspaceReuse(t *testing.T) {
 	const rows, groupRows, pageRows, initial = 135, 64, 16, 1024

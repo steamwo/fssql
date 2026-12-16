@@ -8,6 +8,8 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -31,7 +33,17 @@ func TestEncryptedParquetReusesCompressedPages(t *testing.T) {
 						keySize = 32
 					}
 					key := bytes.Repeat([]byte{0x61}, keySize)
-					config := Config{Workers: 1, LocalFiles: &LocalFileConfig{RootDir: root}, TempDir: t.TempDir(), ManifestDir: t.TempDir(),
+					server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+						w.Header().Set("ETag", `"frozen-input"`)
+						http.ServeFile(w, r, filepath.Join(root, "input.parquet"))
+					}))
+					defer server.Close()
+					memoryLimit := int64(64 << 20)
+					if algorithm == ParquetAES256GCM {
+						memoryLimit = 2 << 20
+					} // exact-read/low-budget fallback
+					config := Config{Workers: 1, MemoryLimitBytes: memoryLimit, LocalFiles: &LocalFileConfig{RootDir: root}, TempDir: t.TempDir(), ManifestDir: t.TempDir(),
+						S3:             &S3Config{Endpoint: server.URL, Region: "us-east-1", ForcePathStyle: true, AllowInsecureHTTP: true, AccessKey: "test", SecretKey: "test"},
 						TableFunctions: []TableFunction{encryptionRows(count, false)},
 						ParquetKeys:    func(context.Context, string, string) ([]byte, error) { return key, nil }}
 					db, err := Open(config)
@@ -68,7 +80,7 @@ func TestEncryptedParquetReusesCompressedPages(t *testing.T) {
 								t.Fatal(err)
 							}
 						} else {
-							result, err := db.CopyTo(ctx, query, output, CopyOptions{Format: CopyFormatParquet, Compression: codec, Encryption: &ParquetEncryptionOptions{Algorithm: algorithm, KeyID: "key-001"}})
+							result, err := db.CopyTo(ctx, "SELECT * FROM read_parquet('s3://test/input.parquet')", output, CopyOptions{Format: CopyFormatParquet, Compression: codec, Encryption: &ParquetEncryptionOptions{Algorithm: algorithm, KeyID: "key-001"}})
 							if err != nil || result.Rows != int64(count) {
 								t.Fatalf("result=%+v err=%v", result, err)
 							}

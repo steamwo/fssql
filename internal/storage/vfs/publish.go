@@ -79,8 +79,10 @@ type PublishHandle interface {
 	Write(context.Context, []byte) (int, error)
 	Seal(context.Context, WriteEvidence) (SealedObject, error)
 	Publish(context.Context, SealedObject) (ObjectIdentity, error)
-	// Verify checks physical bytes, including complete SHA-256 and stable path
-	// identity. final=false checks staging. Only explicit not-found means absent.
+	// Verify checks complete SHA-256 and stable path identity. A driver may
+	// reuse a physical digest only while an OS-enforced guard prevents writes
+	// to that verified file. Resume never inherits that process-local proof.
+	// final=false checks staging. Only explicit not-found means absent.
 	Verify(context.Context, SealedObject, bool) (ObjectIdentity, error)
 	// Abort may remove only proven job-owned staging, including after commit.
 	Abort(context.Context, *SealedObject) error
