@@ -13,11 +13,7 @@ import (
 
 const (
 	initialPageHeaderProbe = int64(128)
-	// Page headers carrying min/max statistics for wide strings routinely
-	// exceed 128 bytes. Piggybacking a larger bounded probe avoids repeated
-	// header-only range reads without ever prefetching a whole chunk.
-	pageHeaderPiggyback = int64(2048)
-	maxPageHeaderProbe  = int64(64 << 10)
+	maxPageHeaderProbe     = int64(64 << 10)
 )
 
 var ErrRepeatedColumnRequiresLevelReader = errors.New("parquet: repeated column requires level-aware reader")
@@ -83,9 +79,9 @@ type ColumnCursor struct {
 	pending         ColumnEntry
 	hasPending      bool
 	dictionary      *vector.Vector
-	headerTail      *memory.Buffer
-	headerAt        int64
-	headerSize      int
+	readWindow      *memory.Buffer
+	windowAt        int64
+	pruning         bool // predicate cursors must decide before reading each body
 	cachedHeader    PageHeader
 	cachedHeaderAt  int64
 	cachedHeaderLen int
@@ -138,7 +134,7 @@ func (c *ColumnCursor) Close() {
 	}
 	c.releasePage()
 	c.releaseDecodeScratch()
-	c.releaseHeaderTail()
+	c.releaseReadWindow()
 	c.cachedHeader, c.cachedHeaderLen = PageHeader{}, 0
 	if c.index != nil {
 		c.index.close()
@@ -162,14 +158,57 @@ func (c *ColumnCursor) releasePage() {
 	}
 }
 
-// readRange 使用精确受管范围读取；支持可选会话的驱动只在首个实际读请求打开句柄。
+// readRange returns owned bytes, including on cache hits: decryption may mutate
+// the result and must never alter the window or another page's borrowed bytes.
 func (c *ColumnCursor) readRange(ctx context.Context, offset, length int64, tag memory.Tag) (*memory.Buffer, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if length < 0 || offset < 0 || offset > c.end || length > c.end-offset {
 		return nil, errors.New("parquet: column range exceeds chunk bounds")
 	}
 	if length == 0 {
 		return c.bm.Allocate(c.scope, tag, 0)
 	}
+	if cached := c.windowBytes(offset); int64(len(cached)) >= length {
+		buffer, err := c.bm.Allocate(c.scope, tag, int(length))
+		if err == nil {
+			copy(buffer.Bytes(), cached[:int(length)])
+			return buffer, nil
+		}
+		if !errors.Is(err, memory.ErrLimitExceeded) {
+			return nil, err
+		}
+	}
+	if prefix := c.windowBytes(offset); len(prefix) > 0 && int64(len(prefix)) < length && int64(int(length)) == length {
+		// Keep only the prefix while fetching the missing suffix. The driver
+		// owns its result, so allow room for both buffers during assembly.
+		missing := length - int64(len(prefix))
+		if free := c.scope.Available(); free < 0 || (free >= length && free-length >= missing) {
+			out, err := c.bm.Allocate(c.scope, tag, int(length))
+			if err == nil {
+				copy(out.Bytes(), prefix)
+				c.releaseReadWindow()
+				tail, err := c.readExactRange(ctx, offset+int64(len(prefix)), missing, tag)
+				if err != nil {
+					out.Release()
+					return nil, err
+				}
+				copy(out.Bytes()[len(prefix):], tail.Bytes())
+				tail.Release()
+				return out, nil
+			}
+			if !errors.Is(err, memory.ErrLimitExceeded) {
+				return nil, err
+			}
+		}
+	}
+	// An exhausted window or memory pressure must not obstruct an exact read.
+	c.releaseReadWindow()
+	return c.readExactRange(ctx, offset, length, tag)
+}
+
+func (c *ColumnCursor) readExactRange(ctx context.Context, offset, length int64, tag memory.Tag) (*memory.Buffer, error) {
 	var expected *vfs.ObjectIdentity
 	if c.identity.Stable() {
 		exp := c.identity
@@ -226,9 +265,8 @@ func (c *ColumnCursor) readPageHeader(ctx context.Context) (PageHeader, int, err
 	if c.meta.crypto != nil {
 		return c.readEncryptedPageHeader(ctx, remaining)
 	}
-	if c.headerSize > 0 && c.headerAt == c.offset {
-		h, used, err := DecodePageHeader(c.headerTail.Bytes()[:c.headerSize])
-		c.headerSize = 0
+	if cached := c.windowBytes(c.offset); len(cached) > 0 {
+		h, used, err := DecodePageHeader(cached[:min(int64(len(cached)), maxPageHeaderProbe)])
 		if err == nil && used > 0 && used <= int(remaining) {
 			return c.cachePageHeader(h, used)
 		}
@@ -249,7 +287,14 @@ func (c *ColumnCursor) readPageHeader(ctx context.Context) (PageHeader, int, err
 		if decodeErr == nil {
 			h = ownPageStatistics(h)
 		}
-		b.Release()
+		// A narrow S3 probe often includes the start of the body. Keep
+		// those bytes for an accepted page or a larger header probe.
+		if free := c.scope.Available(); c.uri.Scheme == "s3" && (free < 0 || probe <= free/8) {
+			c.releaseReadWindow()
+			c.readWindow, c.windowAt = b, c.offset
+		} else {
+			b.Release()
+		}
 		if decodeErr == nil {
 			if used <= 0 || int64(used) > probe {
 				return PageHeader{}, 0, errors.New("parquet: invalid decoded page header length")
@@ -298,6 +343,11 @@ func (c *ColumnCursor) loadPageSkipping(ctx context.Context, rows int64) (int64,
 	for c.consumed < c.meta.NumValues {
 		if err := c.prepareIndexedRead(ctx); err != nil {
 			return skipped, err
+		}
+		if rows == 0 {
+			if err := c.startSequentialWindow(ctx); err != nil {
+				return skipped, err
+			}
 		}
 		header, headerLen, err := c.nextDataPageHeader(ctx)
 		if err != nil {
@@ -580,6 +630,10 @@ func (c *ColumnCursor) ReadScalar(ctx context.Context, rows int) (*vector.Vector
 		return out, err
 	}
 	out, err := vector.NewFlat(c.scope, c.bm, c.leaf.Logical, rows)
+	if errors.Is(err, memory.ErrLimitExceeded) && c.readWindow != nil {
+		c.releaseReadWindow()
+		out, err = vector.NewFlat(c.scope, c.bm, c.leaf.Logical, rows)
+	}
 	if err != nil {
 		return nil, err
 	}

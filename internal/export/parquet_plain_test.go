@@ -180,6 +180,8 @@ func BenchmarkParquetPlainNative(b *testing.B) {
 		{"bigint/null10", types.LogicalType{ID: types.BigInt}, 10},
 		{"bigint/null90", types.LogicalType{ID: types.BigInt}, 90},
 		{"double/valid", types.LogicalType{ID: types.Double}, 0},
+		{"boolean/valid", types.LogicalType{ID: types.Boolean}, 0},
+		{"boolean/null10", types.LogicalType{ID: types.Boolean}, 10},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			scope := memory.NewManager(1 << 20).NewScope()
@@ -189,7 +191,9 @@ func BenchmarkParquetPlainNative(b *testing.B) {
 				b.Fatal(err)
 			}
 			for row := 0; row < v.Count(); row++ {
-				if tc.typ.ID == types.Double {
+				if tc.typ.ID == types.Boolean {
+					v.SetBool(row, row%3 == 0)
+				} else if tc.typ.ID == types.Double {
 					v.SetFloat64(row, float64(row)/4)
 				} else {
 					v.SetInt64(row, int64(row))

@@ -36,7 +36,10 @@ func (e *ExportCopyExecutor) runStaged(q *query.Context, prepared *PreparedSQLQu
 			return err
 		}
 		sink := &stagedCopySink{writer: writer}
-		err = prepared.Run(q, sink)
+		if config.ParquetSource != nil {
+			sink.rows = config.ParquetSource.Metadata.NumRows
+		}
+		err = runCopyPrepared(q, prepared, sink, config.ParquetSource)
 		rows = sink.rows
 		return errors.Join(err, sink.Close())
 	})

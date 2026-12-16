@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/steamwo/fssql/internal/core/memory"
+	"github.com/steamwo/fssql/internal/format/parquet"
 	"github.com/steamwo/fssql/internal/storage/vfs"
 )
 
@@ -28,6 +29,8 @@ type FileWriterConfig struct {
 	CSV         CSVWriteOptions
 	JSON        JSONWriteOptions
 	Parquet     ParquetWriteOptions
+	// ParquetSource bypasses vector encoding for an eligible encryption-only COPY.
+	ParquetSource *parquet.CompressedFile
 }
 
 // FileWriterFactory 负责按 Format → Compression → VFS 的冻结顺序组装单文件 writer。
@@ -116,6 +119,11 @@ func (f *FileWriterFactory) compose(ctx context.Context, base ByteSink) (FormatW
 		writer, err := NewParquetWriter(f.config.Schema, f.config.Parquet, f.scope, f.buffers, base)
 		if err != nil {
 			return nil, errors.Join(err, base.Abort(context.Background()))
+		}
+		if f.config.ParquetSource != nil {
+			if err := writer.copyCompressedFile(ctx, f.config.ParquetSource); err != nil {
+				return nil, errors.Join(err, writer.Abort(context.Background()))
+			}
 		}
 		return writer, nil
 	}

@@ -146,6 +146,17 @@ func (h *localPublishHandle) Write(ctx context.Context, p []byte) (int, error) {
 }
 
 func (h *localPublishHandle) Seal(ctx context.Context, e vfs.WriteEvidence) (vfs.SealedObject, error) {
+	sealed, err := h.SealForPublish(ctx, e)
+	if err != nil || h.legacyWrite {
+		return sealed, err
+	}
+	if _, err := h.Verify(ctx, sealed, false); err != nil {
+		return vfs.SealedObject{}, err
+	}
+	return sealed, nil
+}
+
+func (h *localPublishHandle) SealForPublish(ctx context.Context, e vfs.WriteEvidence) (vfs.SealedObject, error) {
 	if err := ctx.Err(); err != nil {
 		return vfs.SealedObject{}, err
 	}
@@ -163,11 +174,6 @@ func (h *localPublishHandle) Seal(ctx context.Context, e vfs.WriteEvidence) (vfs
 	}
 	h.sealed = true
 	sealed := vfs.SealedObject{Size: e.Size, Checksum: e.Checksum, RecoveryToken: append([]byte(nil), h.intent.Token...)}
-	if !h.legacyWrite {
-		if _, err := h.Verify(ctx, sealed, false); err != nil {
-			return vfs.SealedObject{}, err
-		}
-	}
 	return sealed, nil
 }
 

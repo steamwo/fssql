@@ -20,6 +20,8 @@ func (e *Executor) executeStringBatch(expr *binder.BoundExpression, args []*vect
 		return nil, false, nil
 	}
 	switch expr.FunctionID {
+	case function.SubstrID:
+		return e.executeSubstrBatch(expr, args, count)
 	case function.LengthID:
 		if len(args) != 1 || !expr.Type.Same(types.LogicalType{ID: types.BigInt}) {
 			return nil, false, nil

@@ -52,11 +52,12 @@ type ParquetWriter struct {
 	bm     *memory.BufferManager
 	sink   ByteSink
 
-	rows      []*vector.Vector
-	rowCount  int
-	totalRows int64
-	offset    int64
-	rowGroups []parquet.RowGroup
+	rows           []*vector.Vector
+	rowCount       int
+	totalRows      int64
+	offset         int64
+	rowGroups      []parquet.RowGroup
+	copiedMetadata *parquet.FileMetaData
 	// rowGroupCapacity 是当前内存预算下实际分配的行组容量
 	rowGroupCapacity int
 	// allocatedRows 是向量当前实际容量，随输入按需扩展
@@ -634,6 +635,9 @@ func (w *ParquetWriter) encryptManaged(plain []byte, module int8, rowGroup, colu
 }
 
 func (w *ParquetWriter) fileMetadata() (parquet.FileMetaData, error) {
+	if w.copiedMetadata != nil {
+		return *w.copiedMetadata, nil
+	}
 	rootChildren := int32(len(w.schema))
 	flat := make([]parquet.SchemaElement, 0, len(w.schema)+1)
 	flat = append(flat, parquet.SchemaElement{Name: "schema", NumChildren: &rootChildren})
@@ -693,6 +697,7 @@ func (w *ParquetWriter) releaseResources() {
 		w.metadataReservation = nil
 	}
 	w.rowGroups = nil
+	w.copiedMetadata = nil
 	w.statisticsBytes = 0
 	if w.opts.Encryption != nil {
 		zeroBytes(w.opts.Encryption.Key)

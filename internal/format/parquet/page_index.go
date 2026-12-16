@@ -173,7 +173,7 @@ func (c *ColumnCursor) skipIndexedPage(position int, rows int64) {
 	c.consumed += rows
 	c.metrics.PagesSkipped++
 	c.cachedHeader, c.cachedHeaderLen = PageHeader{}, 0
-	c.releaseHeaderTail()
+	c.releaseReadWindow()
 }
 
 func (c *ColumnCursor) skipIndexedRows(ctx context.Context, rows int64) (int64, error) {

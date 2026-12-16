@@ -56,7 +56,7 @@ func (c *ColumnCursor) readDecodedPageBody(ctx context.Context, offset int64, he
 	if crypto == nil {
 		return c.readPageBody(ctx, offset, length)
 	}
-	body, err := c.readRange(ctx, offset, length, memory.TagParquetCompressed)
+	body, err := c.readPageBody(ctx, offset, length)
 	if err != nil {
 		return nil, err
 	}

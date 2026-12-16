@@ -46,6 +46,7 @@ type runtimeScanTask struct {
 // row-group scanners to perform I/O/decode concurrently. The mutex protects
 // only cursor/task ownership; scanner.Next always runs outside it.
 type RuntimeSource struct {
+	compressedFile *CompressedFile // optional frozen source for page-level COPY
 	mu          sync.Mutex             // mu protects file/row-group cursors, ready tasks, terminal state and Close.
 	files       []fileset.FileSnapshot // files come from the runtime-verified immutable ScanSet.
 	prepareFile runtimePrepareFileFunc // prepareFile remains lazy to avoid Experimental full-file validation.
@@ -177,6 +178,9 @@ func NewRuntimeSource(ctx context.Context, cfg RuntimeSourceConfig) (*RuntimeSou
 	source.scope = binder.scope
 	source.buffers = binder.bm
 	source.limit = cfg.Pushdown.Limit
+	if len(cfg.Pushdown.Filters) == 0 && cfg.Pushdown.Limit == 0 {
+		source.compressedFile = compressedFile(binding, binder)
+	}
 	return source, nil
 }
 

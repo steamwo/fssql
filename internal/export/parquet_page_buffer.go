@@ -113,28 +113,7 @@ func encodeParquetPlain(out *parquetPageBuffer, vec *vector.Vector, typ coretype
 		return encodeParquetBytesPlain(out, vec, start, count)
 	}
 	if typ.ID == coretypes.Boolean {
-		var packed byte
-		bit := uint(0)
-		for row := start; row < start+count; row++ {
-			if !vec.IsValid(row) {
-				continue
-			}
-			v, _ := vec.Bool(row)
-			if v {
-				packed |= 1 << bit
-			}
-			bit++
-			if bit == 8 {
-				if err := out.AppendByte(packed); err != nil {
-					return err
-				}
-				packed, bit = 0, 0
-			}
-		}
-		if bit != 0 {
-			return out.AppendByte(packed)
-		}
-		return nil
+		return encodeParquetBooleanPlain(out, vec, start, count)
 	}
 	var scratch [16]byte
 	for row := start; row < start+count; row++ {

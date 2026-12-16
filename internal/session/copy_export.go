@@ -98,7 +98,8 @@ func (e *ExportCopyExecutor) Run(q *query.Context, bound *binder.BoundCopyTo, pr
 	if err != nil {
 		return err
 	}
-	_, err = e.runPrepared(q, prepared, bound.Destination, writerConfig, sql, bound.Options.PublishMode, bound.Options.ParquetRowGroupsPerFile)
+	preservePages := bound.Options.ParquetRowGroupRows == 0 && bound.Options.ParquetRowGroupBytes == 0 && bound.Options.ParquetPageRows == 0
+	_, err = e.runPrepared(q, prepared, bound.Destination, writerConfig, sql, bound.Options.PublishMode, bound.Options.ParquetRowGroupsPerFile, preservePages)
 	return err
 }
 
@@ -138,10 +139,11 @@ func (e *ExportCopyExecutor) RunPrepared(q *query.Context, prepared *PreparedSQL
 			return CopyExportResult{}, err
 		}
 	}
-	return e.runPrepared(q, prepared, request.Destination, config, queryText, request.PublishMode, request.ParquetRowGroupsPerFile)
+	preservePages := request.ParquetRowGroupRows == 0 && request.ParquetRowGroupBytes == 0 && request.ParquetPageRows == 0
+	return e.runPrepared(q, prepared, request.Destination, config, queryText, request.PublishMode, request.ParquetRowGroupsPerFile, preservePages)
 }
 
-func (e *ExportCopyExecutor) runPrepared(q *query.Context, prepared *PreparedSQLQuery, destination string, writerConfig exportpkg.FileWriterConfig, queryText, publishMode string, rowGroupsPerFile int) (CopyExportResult, error) {
+func (e *ExportCopyExecutor) runPrepared(q *query.Context, prepared *PreparedSQLQuery, destination string, writerConfig exportpkg.FileWriterConfig, queryText, publishMode string, rowGroupsPerFile int, preservePages bool) (CopyExportResult, error) {
 	if e == nil || e.config.Registry == nil || e.config.Buffers == nil || e.config.ManifestStore == nil {
 		return CopyExportResult{}, errors.New("session: COPY export executor is uninitialized")
 	}
@@ -161,6 +163,12 @@ func (e *ExportCopyExecutor) runPrepared(q *query.Context, prepared *PreparedSQL
 		writerConfig.Parquet, err = exportpkg.NormalizeParquetLayout(writerConfig.Parquet)
 		if err != nil {
 			return CopyExportResult{}, err
+		}
+		if preservePages && rowGroupsPerFile == 0 && writerConfig.Parquet.Encryption != nil {
+			writerConfig.ParquetSource, err = prepared.compressedParquetFile(q, writerConfig.Compression)
+			if err != nil {
+				return CopyExportResult{}, err
+			}
 		}
 	}
 	pool, err := exportpkg.NewWriterPool(e.config.MaxWriters, e.config.PerWriterReservation, q.Memory)
@@ -212,6 +220,9 @@ func (e *ExportCopyExecutor) runPrepared(q *query.Context, prepared *PreparedSQL
 
 	queryFingerprint := fingerprintText(queryText)
 	exportIdentity := string(writerConfig.Format) + "\x00" + writerConfig.Compression
+	if writerConfig.ParquetSource != nil {
+		exportIdentity += "\x00compressed_pages"
+	}
 	if writerConfig.Format == exportpkg.FormatParquet && (writerConfig.Parquet.RowGroupRows != 2048 || writerConfig.Parquet.PageRows != 512 || writerConfig.Parquet.RowGroupBytes != 0) {
 		exportIdentity += fmt.Sprintf("\x00row_group_rows=%d\x00page_rows=%d", writerConfig.Parquet.RowGroupRows, writerConfig.Parquet.PageRows)
 		if writerConfig.Parquet.RowGroupBytes != 0 {
@@ -281,7 +292,10 @@ func (e *ExportCopyExecutor) runPrepared(q *query.Context, prepared *PreparedSQL
 	}
 	commit := &exportpkg.SingleFileCommitter{Manifest: manifest, Store: store, Registry: e.config.Registry}
 	copySink := &copyExportSink{dataset: dataset, manifest: manifest, store: store, commit: commit}
-	if err := prepared.Run(q, copySink); err != nil {
+	if writerConfig.ParquetSource != nil {
+		copySink.rows = writerConfig.ParquetSource.Metadata.NumRows
+	}
+	if err := runCopyPrepared(q, prepared, copySink, writerConfig.ParquetSource); err != nil {
 		return CopyExportResult{}, err
 	}
 	if pool.Active() != 0 {

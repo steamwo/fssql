@@ -117,6 +117,7 @@ func (c *ColumnCursor) scalarPageInfo(header PageHeader) (int64, *Statistics, er
 }
 
 func (c *ColumnCursor) advanceSkippedPage(headerLen int, bodyLen, rows int64) {
+	c.releaseReadWindow()
 	c.offset += int64(headerLen) + bodyLen
 	c.pageOrdinal++
 	c.consumed += rows
@@ -127,6 +128,10 @@ func (c *ColumnCursor) advanceSkippedPage(headerLen int, bodyLen, rows int64) {
 // pruneFilterPage is checked only at a scalar page boundary. It never invents
 // values for rejected rows: the scanner advances its physical row position too.
 func (c *ColumnCursor) pruneFilterPage(ctx context.Context, filter scan.Filter) (int64, int64, error) {
+	if !c.pruning {
+		c.pruning = true
+		c.releaseReadWindow()
+	}
 	if c.page != nil {
 		return 0, int64(c.page.remaining), nil
 	}

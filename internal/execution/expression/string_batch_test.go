@@ -237,7 +237,7 @@ func TestLowerBatchReleasesOutputOnLimit(t *testing.T) {
 }
 
 func TestBuiltinStringAllocationsDoNotScalePerRow(t *testing.T) {
-	for _, id := range []function.ID{function.LengthID, function.StrposID, function.ConcatID} {
+	for _, id := range []function.ID{function.LengthID, function.StrposID, function.ConcatID, function.SubstrID} {
 		measure := func(rows int) float64 {
 			manager := memory.NewManager(8 << 20)
 			scope := manager.NewScope()
@@ -251,11 +251,17 @@ func TestBuiltinStringAllocationsDoNotScalePerRow(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			right, err := vector.NewConstant(scope, buffers, left.Type, rows)
+			rightType := left.Type
+			if id == function.SubstrID {
+				rightType = types.LogicalType{ID: types.BigInt}
+			}
+			right, err := vector.NewConstant(scope, buffers, rightType, rows)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := right.SetString(0, "β"); err != nil {
+			if id == function.SubstrID {
+				right.SetInt64(0, -20)
+			} else if err := right.SetString(0, "β"); err != nil {
 				t.Fatal(err)
 			}
 			chunk, err := vector.NewDataChunk(left, right)
@@ -264,6 +270,9 @@ func TestBuiltinStringAllocationsDoNotScalePerRow(t *testing.T) {
 			}
 			executor := NewExecutor(scope, buffers)
 			expr := stringBatchExpression(id, id != function.LengthID)
+			if id == function.SubstrID {
+				expr = substrBatchExpression(false)
+			}
 			allocations := testing.AllocsPerRun(10, func() {
 				out, err := executor.ExecuteSQL(expr, chunk)
 				if err != nil {

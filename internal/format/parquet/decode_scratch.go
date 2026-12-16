@@ -1,6 +1,10 @@
 package parquet
 
-import "github.com/steamwo/fssql/internal/core/memory"
+import (
+	"errors"
+
+	"github.com/steamwo/fssql/internal/core/memory"
+)
 
 func (c *ColumnCursor) releaseDecodeScratch() {
 	if c.decodeScratch != nil {
@@ -15,7 +19,12 @@ func (c *ColumnCursor) releaseDecodeScratch() {
 func (c *ColumnCursor) decompressPage(codec CompressionCodec, src []byte, expected int) (*memory.Buffer, error) {
 	if c.decodeScratch == nil || c.decodeScratch.Len() != expected {
 		c.releaseDecodeScratch()
-		return DecompressManaged(c.scope, c.bm, codec, src, expected)
+		out, err := DecompressManaged(c.scope, c.bm, codec, src, expected)
+		if errors.Is(err, memory.ErrLimitExceeded) && c.readWindow != nil {
+			c.releaseReadWindow()
+			return DecompressManaged(c.scope, c.bm, codec, src, expected)
+		}
+		return out, err
 	}
 	out := c.decodeScratch
 	c.decodeScratch = nil

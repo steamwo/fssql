@@ -191,7 +191,7 @@ func (c *PublishCoordinator) Run(ctx context.Context, manifest *Manifest, produc
 	if err := savePublish(ctx, store, m, next); err != nil {
 		return ExportRecoveryResult{}, jobError(m, err)
 	}
-	return c.commit(ctx, store, m, h)
+	return c.commit(ctx, store, m, h, sink.deferredVerify)
 }
 
 func (c *PublishCoordinator) Recover(ctx context.Context, job string) (ExportRecoveryResult, error) {
@@ -255,10 +255,10 @@ func (c *PublishCoordinator) Recover(ctx context.Context, job string) (ExportRec
 		id := m.FileStates[0].PublishedIdentity
 		pin.PinPublishedIdentity(vfs.ObjectIdentity{Size: id.Size, ETag: id.ETag, VersionID: id.VersionID})
 	}
-	return c.commit(ctx, store, m, h)
+	return c.commit(ctx, store, m, h, false)
 }
 
-func (c *PublishCoordinator) commit(ctx context.Context, store ManifestStore, m *Manifest, h vfs.PublishHandle) (ExportRecoveryResult, error) {
+func (c *PublishCoordinator) commit(ctx context.Context, store ManifestStore, m *Manifest, h vfs.PublishHandle, deferredVerify bool) (ExportRecoveryResult, error) {
 	sealed := *m.Publish.Sealed
 	identity, err := h.Verify(ctx, sealed, true)
 	if m.ExportState == ExportStateCommitted {
@@ -291,14 +291,16 @@ func (c *PublishCoordinator) commit(ctx context.Context, store ManifestStore, m 
 		}
 		return ExportRecoveryResult{}, jobError(m, err)
 	}
-	if _, err := h.Verify(ctx, sealed, false); err != nil {
-		if errors.Is(err, os.ErrNotExist) || errors.Is(err, vfs.ErrInvalidSealedObject) || errors.Is(err, vfs.ErrPublishConflict) {
-			return ExportRecoveryResult{}, jobError(m, ErrExportNotRecoverable)
+	if !deferredVerify {
+		if _, err := h.Verify(ctx, sealed, false); err != nil {
+			if errors.Is(err, os.ErrNotExist) || errors.Is(err, vfs.ErrInvalidSealedObject) || errors.Is(err, vfs.ErrPublishConflict) {
+				return ExportRecoveryResult{}, jobError(m, ErrExportNotRecoverable)
+			}
+			if m.ExportState == ExportStateCommitting {
+				return ExportRecoveryResult{}, uncertain(m, err)
+			}
+			return ExportRecoveryResult{}, jobError(m, err)
 		}
-		if m.ExportState == ExportStateCommitting {
-			return ExportRecoveryResult{}, uncertain(m, err)
-		}
-		return ExportRecoveryResult{}, jobError(m, err)
 	}
 	if m.ExportState == ExportStatePrepared {
 		next := cloneManifest(m)
@@ -373,12 +375,13 @@ func publishResult(m *Manifest) ExportRecoveryResult {
 }
 
 type stagedByteSink struct {
-	handle  vfs.PublishHandle
-	digest  hash.Hash
-	written int64
-	sealed  vfs.SealedObject
-	closed  bool
-	failed  error
+	deferredVerify bool
+	handle         vfs.PublishHandle
+	digest         hash.Hash
+	written        int64
+	sealed         vfs.SealedObject
+	closed         bool
+	failed         error
 }
 
 func (s *stagedByteSink) Write(ctx context.Context, p []byte) (int, error) {
@@ -417,7 +420,12 @@ func (s *stagedByteSink) Close(ctx context.Context) (WriteResult, error) {
 	if s.failed != nil {
 		return WriteResult{}, s.failed
 	}
-	s.sealed, s.failed = s.handle.Seal(ctx, vfs.WriteEvidence{Size: s.written, Checksum: hex.EncodeToString(s.digest.Sum(nil))})
+	seal := s.handle.Seal
+	if verifier, ok := s.handle.(vfs.DeferredStageVerifier); ok {
+		seal = verifier.SealForPublish
+		s.deferredVerify = true
+	}
+	s.sealed, s.failed = seal(ctx, vfs.WriteEvidence{Size: s.written, Checksum: hex.EncodeToString(s.digest.Sum(nil))})
 	if s.failed == nil && (s.sealed.Size != s.written || s.sealed.Checksum != hex.EncodeToString(s.digest.Sum(nil))) {
 		s.failed = vfs.ErrInvalidSealedObject
 	}

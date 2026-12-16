@@ -68,6 +68,13 @@ type StagedPublishDriver interface {
 	ResumePublish(context.Context, PublishIntent, []byte, *SealedObject, *memory.Scope, *memory.BufferManager) (PublishHandle, error)
 }
 
+// DeferredStageVerifier may seal freshly written bytes using the coordinator's
+// streaming digest. Publish must verify the complete stage before making it
+// visible. Recovery always verifies staging independently.
+type DeferredStageVerifier interface {
+	SealForPublish(context.Context, WriteEvidence) (SealedObject, error)
+}
+
 type PublishHandle interface {
 	Write(context.Context, []byte) (int, error)
 	Seal(context.Context, WriteEvidence) (SealedObject, error)
