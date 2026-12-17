@@ -137,6 +137,15 @@ func compileScanFilter(t types.LogicalType, filter scan.Filter) func(*vector.Vec
 	return func(v *vector.Vector, rows []int) []int {
 		view, _ := v.BorrowFixedWidth()
 		out := rows[:0]
+		if data, validity, flat := view.FlatData(); flat && validity.AllValid(v.Count()) {
+			width, _ := v.Type.FixedSize()
+			for _, row := range rows {
+				if row >= 0 && row < v.Count() && predicate(compare(data[row*width:(row+1)*width])) {
+					out = append(out, row)
+				}
+			}
+			return out
+		}
 		for _, row := range rows {
 			data, valid := view.Value(row)
 			if valid && predicate(compare(data)) {
@@ -175,6 +184,18 @@ func (s *RowGroupScanner) nextFiltered(ctx context.Context) (*vector.DataChunk, 
 		}
 		if available > 0 {
 			rows = int(min(int64(rows), available))
+		}
+		// A point lookup often rejects thousands of complete batches. Inspect
+		// PLAIN string bytes before allocating a vector, heap or selection.
+		if first.source.Op == scan.Equal && cursor.leaf.Logical.ID == types.Varchar {
+			rejected, err := cursor.rejectPlainStringBatch(ctx, rows, first.source.Value.String)
+			if err != nil {
+				return nil, err
+			}
+			if rejected {
+				s.position += int64(rows)
+				continue
+			}
 		}
 		columns := make([]*vector.Vector, len(s.readers))
 		var selected [vector.DefaultVectorSize]int
@@ -266,4 +287,63 @@ func (s *RowGroupScanner) nextFiltered(ctx context.Context) (*vector.DataChunk, 
 		return chunk, nil
 	}
 	return nil, io.EOF
+}
+
+// rejectPlainStringBatch only commits a checked, all-miss batch. A possible
+// match, dictionary page or cross-page batch uses normal materialization with
+// the original levels and value offsets. SQL equality never selects NULL.
+func (c *ColumnCursor) rejectPlainStringBatch(ctx context.Context, rows int, literal string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if rows <= 0 || rows > vector.DefaultVectorSize || c.hasPending || c.leaf.MaxRep != 0 || c.meta.Type != TypeByteArray || c.leaf.Logical.IsBlob() {
+		return false, nil
+	}
+	if c.page == nil {
+		if err := c.loadPage(ctx); err != nil {
+			return false, err
+		}
+	}
+	p := c.page
+	if p == nil || p.values == nil || p.remaining < rows || p.values.physical != TypeByteArray {
+		return false, nil
+	}
+	// Preview the levels, including a possibly partial hybrid run. The page
+	// owns the underlying bytes; only the read cursors need to be copied.
+	def := *p.def
+	var hybrid hybridStream
+	if def.hybrid != nil {
+		hybrid = *def.hybrid
+		def.hybrid = &hybrid
+	}
+	defined := rows
+	if def.definedPrefix(rows) == rows {
+		def.consumeDefined(rows)
+	} else {
+		var positions [vector.DefaultVectorSize]int
+		var err error
+		defined, err = def.readValidity(nil, 0, rows, positions[:0])
+		if err != nil {
+			return false, err
+		}
+	}
+	data, off := p.values.data, p.values.off
+	for i := 0; i < defined; i++ {
+		value, next, err := plainByteArrayAt(data, off)
+		if err != nil {
+			return false, err
+		}
+		if string(value) == literal {
+			return false, nil
+		}
+		off = next
+	}
+	if p.def.hybrid != nil {
+		*p.def.hybrid = hybrid
+	} else {
+		p.def.bitPos = def.bitPos
+	}
+	p.values.off = off
+	c.finishScalarBatch(rows, defined)
+	return true, nil
 }

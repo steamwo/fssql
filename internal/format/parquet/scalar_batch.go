@@ -96,23 +96,38 @@ func (s *valueStream) writeStringBatch(dst *vector.Vector, dstStart int, rows []
 		return true, err
 	}
 	off := s.off
-	for i := 0; i < n; i++ {
-		if off+4 > len(s.data) {
-			return true, errors.New("parquet: byte-array length exhausted")
+	// A long first value is a hint, not a size estimate. For long columns,
+	// reserve the exact external bytes once instead of repeatedly growing
+	// and copying the heap. Inline-only batches keep the single-pass path.
+	if dstStart == 0 && (rows == nil || rows[0] == 0) && n >= 32 && off >= 0 && off <= len(s.data)-4 && binary.LittleEndian.Uint32(s.data[off:]) > uint32(len(vector.StringRef{}.Inline)) {
+		pos, heapBytes := off, 0
+		for i := 0; i < n; i++ {
+			value, next, err := plainByteArrayAt(s.data, pos)
+			if err != nil {
+				return true, err
+			}
+			if len(value) > len(vector.StringRef{}.Inline) {
+				heapBytes += len(value)
+			}
+			pos = next
 		}
-		length := int(binary.LittleEndian.Uint32(s.data[off : off+4]))
-		off += 4
-		if length < 0 || off+length > len(s.data) {
-			return true, errors.New("parquet: byte-array value exhausted")
+		if err := writer.Reserve(heapBytes); err != nil {
+			return true, err
+		}
+	}
+	for i := 0; i < n; i++ {
+		value, next, err := plainByteArrayAt(s.data, off)
+		if err != nil {
+			return true, err
 		}
 		row := dstStart + i
 		if rows != nil {
 			row = rows[i]
 		}
-		if err := writer.Append(row, s.data[off:off+length]); err != nil {
+		if err := writer.Append(row, value); err != nil {
 			return true, err
 		}
-		off += length
+		off = next
 	}
 	writer.Commit()
 	s.off = off

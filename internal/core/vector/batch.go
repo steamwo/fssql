@@ -1,6 +1,7 @@
 package vector
 
 import (
+	"encoding/binary"
 	"errors"
 
 	"github.com/steamwo/fssql/internal/core/memory"
@@ -109,9 +110,32 @@ func copyDictionaryIndices(dst *Vector, dstStart int, dict *Vector, indices []ui
 	if positions != nil && len(positions) != n {
 		return errors.New("dictionary position count mismatch")
 	}
+	if n == 0 {
+		return nil
+	}
+	if dict.Type.ID == types.Varchar && dict.Kind == Flat && dict != dst {
+		return copyDictionaryStrings(dst, dstStart, dict, indices, positions)
+	}
 	width, fixed := dict.Type.FixedSize()
 	if fixed && width > 0 && dict.Kind == Flat {
+		if dict.count == 0 || dst.count == 0 {
+			return errors.New("dictionary batch out of range")
+		}
 		src, out := dict.data.Bytes(), dst.data.Bytes()
+		// Native 64-bit dictionary gathers dominate DOUBLE/BIGINT scans.
+		// A reused destination with NULLs must still take the validity path.
+		if width == 8 && positions == nil && dstStart >= 0 && n <= dst.count-dstStart &&
+			dict.count <= DefaultVectorSize && dict.validity.AllValid(dict.count) &&
+			dst.validity.AllValid(dstStart+n) {
+			out = out[dstStart*8:]
+			for i, raw := range indices {
+				if raw >= uint32(dict.count) {
+					return errors.New("dictionary index out of range")
+				}
+				binary.LittleEndian.PutUint64(out[i*8:], binary.LittleEndian.Uint64(src[int(raw)*8:]))
+			}
+			return nil
+		}
 		for i, raw := range indices {
 			index := int(raw)
 			if index < 0 || index >= dict.count {
@@ -146,6 +170,38 @@ func copyDictionaryIndices(dst *Vector, dstStart int, dict *Vector, indices []ui
 			return errors.New("dictionary destination row out of bounds")
 		}
 		if err := CopyValue(dict, index, dst, row); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// A page boundary or large dictionary can force a flat batch. Borrow both
+// buffers once instead of locking the dictionary and heap per output row.
+func copyDictionaryStrings(dst *Vector, start int, dict *Vector, indices []uint32, positions []int) error {
+	view, _ := dict.BorrowBytes()
+	writer, err := dst.NewStringBatchWriter()
+	if err != nil {
+		return err
+	}
+	defer writer.Commit()
+	for i, raw := range indices {
+		if uint64(raw) >= uint64(dict.count) {
+			return errors.New("dictionary index out of range")
+		}
+		row := start + i
+		if positions != nil {
+			row = positions[i]
+		}
+		if row < 0 || row >= dst.count {
+			return errors.New("dictionary destination row out of bounds")
+		}
+		value, valid := view.Value(int(raw))
+		if !valid {
+			dst.SetNull(row)
+			continue
+		}
+		if err := writer.Append(row, value); err != nil {
 			return err
 		}
 	}

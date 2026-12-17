@@ -1,6 +1,7 @@
 package vector
 
 import (
+	"encoding/binary"
 	"errors"
 	"math"
 
@@ -74,11 +75,21 @@ func (w *StringBatchWriter) AppendParts(row int, left, right []byte) error {
 		return errors.New("string batch value exceeds uint32 length")
 	}
 	length := int(size)
-	var ref StringRef
-	ref.Length = uint32(length)
-	if length <= len(ref.Inline) {
-		copy(ref.Inline[:], left)
-		copy(ref.Inline[len(left):], right)
+	// Write the physical StringRef in place; a temporary StringRef would
+	// copy every short value twice. Keep unused inline bytes zero on reuse.
+	ref := w.data[row*24 : row*24+24]
+	if length <= len(StringRef{}.Inline) {
+		if len(right) == 0 {
+			copy(ref[4:16], left)
+			clear(ref[4+length : 16])
+		} else {
+			// Either input can be a borrowed slice of the current row.
+			var inline [12]byte
+			copy(inline[:], left)
+			copy(inline[len(left):], right)
+			copy(ref[4:16], inline[:])
+		}
+		ref[16] = 0
 	} else {
 		const maxInt = int(^uint(0) >> 1)
 		if length > maxInt-w.used {
@@ -96,12 +107,14 @@ func (w *StringBatchWriter) AppendParts(row int, left, right []byte) error {
 			w.heapData = w.heap.buf.Bytes()
 		}
 		copy(w.heapData[w.used:need], left)
-		copy(w.heapData[w.used+len(left):need], right)
-		ref.Offset = uint64(w.used)
-		ref.External = true
+		if len(right) != 0 {
+			copy(w.heapData[w.used+len(left):need], right)
+		}
+		binary.LittleEndian.PutUint64(ref[8:16], uint64(w.used))
+		ref[16] = 1
 		w.used = need
 	}
-	encodeStringRef(w.data[row*24:row*24+24], ref)
+	binary.LittleEndian.PutUint32(ref[:4], uint32(length))
 	w.validity.SetValid(row, true)
 	return nil
 }

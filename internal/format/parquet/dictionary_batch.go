@@ -78,9 +78,6 @@ func (c *ColumnCursor) readOwnedDictionaryBatch(ctx context.Context, rows int) (
 	defined := rows
 	if p.def.definedPrefix(rows) == rows {
 		p.def.consumeDefined(rows)
-		for row := 0; row < rows; row++ {
-			positions[row] = row
-		}
 	} else {
 		// A nil destination only collects defined positions. Undefined rows
 		// become the owned child's NULL sentinel instead of mutable validity.
@@ -92,14 +89,23 @@ func (c *ColumnCursor) readOwnedDictionaryBatch(ctx context.Context, rows int) (
 	if err = p.dict.Read(indices[:defined]); err != nil {
 		return nil, true, err
 	}
-	for row := 0; row < rows; row++ {
-		sel.Set(row, size)
-	}
-	for i, row := range positions[:defined] {
-		if uint64(indices[i]) >= uint64(size) {
-			return nil, true, errors.New("parquet: dictionary index out of range")
+	if defined == rows {
+		for row, index := range indices[:rows] {
+			if index >= uint32(size) {
+				return nil, true, errors.New("parquet: dictionary index out of range")
+			}
+			sel.Set(row, int(index))
 		}
-		sel.Set(row, int(indices[i]))
+	} else {
+		for row := 0; row < rows; row++ {
+			sel.Set(row, size)
+		}
+		for i, row := range positions[:defined] {
+			if indices[i] >= uint32(size) {
+				return nil, true, errors.New("parquet: dictionary index out of range")
+			}
+			sel.Set(row, int(indices[i]))
+		}
 	}
 	c.finishScalarBatch(rows, defined)
 	keep = true

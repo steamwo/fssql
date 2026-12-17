@@ -51,7 +51,7 @@ func (a *HashAggregate) findOrCreateGroups(ctx context.Context, projected *vecto
 		mask := a.table.capacity - 1
 		resolved := false
 		for probe := 0; probe < a.table.capacity; probe++ {
-			slot := (int(hash) + probe) & mask
+			slot := (groupHome(hash) + probe) & mask
 			stored := binary.LittleEndian.Uint64(a.table.hashes[slot*8 : slot*8+8])
 			if stored == 0 {
 				size, err := encoder.RowSize(row)

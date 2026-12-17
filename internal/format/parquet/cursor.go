@@ -436,6 +436,9 @@ func (c *ColumnCursor) loadDictionary(header PageHeader, body *memory.Buffer) er
 	}
 	values := newValueStream(decoded.Bytes(), c.meta.Type, c.leaf)
 	bulk, err := values.writeFixedBatch(dict, 0, dict.Count())
+	if !bulk && err == nil {
+		bulk, err = values.writeStringBatch(dict, 0, nil, dict.Count())
+	}
 	if err != nil {
 		dict.Release()
 		return err

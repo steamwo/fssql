@@ -57,6 +57,9 @@ func (e *Executor) executeScalarFunction(expr *binder.BoundExpression, chunk *ve
 	if expr.FunctionID == function.CoalesceID { return e.executeCoalesce(expr, chunk) }
 	if expr.FunctionID >= function.FirstTryCastFunctionID && expr.FunctionID < function.FirstDynamicScalarID { return e.executeTryCast(expr, chunk) }
 	if expr.FunctionID >= function.FirstCastFunctionID && expr.FunctionID < function.FirstTryCastFunctionID { return e.executeCastFunction(expr, chunk) }
+	if expr.FunctionID == function.ConcatID {
+		if out, handled, err := e.executeConcatSlices(expr, chunk); handled { return out, err }
+	}
 	args := make([]*vector.Vector, 0, len(expr.Children))
 	for _, child := range expr.Children {
 		v, err := e.ExecuteSQL(child, chunk); if err != nil { releaseScalarVectors(args); return nil, err }

@@ -219,6 +219,82 @@ func (d *perfDigest) text() string {
 	return fmt.Sprintf("%x", raw[:])
 }
 
+// QueryChunksWithStats can invoke callbacks on several workers. The scratch
+// buffer, result types, sample list, row count and digest belong to one query.
+func (d *perfDigest) consumer(withDigest bool) func(*Chunk) error {
+	var mu sync.Mutex
+	var types []Type
+	var scratch [4096]byte
+	return func(chunk *Chunk) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if types == nil {
+			types = make([]Type, chunk.ColumnCount())
+			for column := range types {
+				types[column], _ = chunk.Type(column)
+			}
+		}
+		for row := 0; row < chunk.RowCount(); row++ {
+			if withDigest {
+				encoded, err := perfEncodeRow(chunk, row, types, scratch[:0])
+				if err != nil {
+					return err
+				}
+				d.add(encoded)
+			} else {
+				d.rows++
+			}
+		}
+		return nil
+	}
+}
+
+func TestPerfDigestParallelCallbacks(t *testing.T) {
+	db, err := Open(Config{Workers: 1, TempDir: t.TempDir(), ManifestDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	called := false
+	_, err = db.QueryChunks(context.Background(), "SELECT CAST(42 AS BIGINT), 'same text'", func(chunk *Chunk) error {
+		called = true
+		for _, withDigest := range []bool{false, true} {
+			scene := perfCase{CollectRows: withDigest}
+			got, want := newPerfDigest(scene), newPerfDigest(scene)
+			parallel, serial := got.consumer(withDigest), want.consumer(withDigest)
+			var wg sync.WaitGroup
+			for i := 0; i < 8; i++ {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					for j := 0; j < 32; j++ {
+						if err := parallel(chunk); err != nil {
+							t.Error(err)
+							return
+						}
+					}
+				}()
+			}
+			wg.Wait()
+			for i := 0; i < 8*32; i++ {
+				if err := serial(chunk); err != nil {
+					return err
+				}
+			}
+			if got.rows != int64(8*32*chunk.RowCount()) || got.text() != want.text() || len(got.samples) != len(want.samples) {
+				t.Fatalf("digest=%v rows=%d samples=%d", withDigest, got.rows, len(got.samples))
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !called {
+		t.Fatal("no chunk delivered")
+	}
+}
+
 func perfEncodeRow(chunk *Chunk, row int, types []Type, scratch []byte) ([]byte, error) {
 	for column, logical := range types {
 		null, err := chunk.IsNull(row, column)
@@ -362,31 +438,11 @@ func perfRun(tb testing.TB, manifest perfManifest, scene perfCase, meter *minIOL
 	if !digestRun {
 		digest.collect = false
 	}
-	var types []Type
-	var scratch [4096]byte
+	consume := digest.consumer(digestRun && scene.Digest)
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), perfTimeout())
 	defer cancel()
-	_, stats, queryErr := db.QueryChunksWithStats(ctx, scene.SQL, func(chunk *Chunk) error {
-		if types == nil {
-			types = make([]Type, chunk.ColumnCount())
-			for column := range types {
-				types[column], _ = chunk.Type(column)
-			}
-		}
-		for row := 0; row < chunk.RowCount(); row++ {
-			if digestRun && scene.Digest {
-				encoded, err := perfEncodeRow(chunk, row, types, scratch[:0])
-				if err != nil {
-					return err
-				}
-				digest.add(encoded)
-			} else {
-				digest.rows++
-			}
-		}
-		return nil
-	})
+	_, stats, queryErr := db.QueryChunksWithStats(ctx, scene.SQL, consume)
 	result.Seconds = time.Since(start).Seconds()
 	_, cpuAfter, _ := minIOLargeSystemMetrics()
 	result.CPUSeconds = cpuAfter - cpuBefore
@@ -427,6 +483,11 @@ func perfRun(tb testing.TB, manifest perfManifest, scene perfCase, meter *minIOL
 	if queryErr != nil {
 		result.Status = "fail"
 		result.Error = queryErr.Error()
+		return result
+	}
+	if digest.rows != stats.Rows {
+		result.Status = "fail"
+		result.Error = fmt.Sprintf("callback rows=%d stats rows=%d", digest.rows, stats.Rows)
 		return result
 	}
 	if scene.ExpectedRows >= 0 && digest.rows != scene.ExpectedRows {
@@ -659,11 +720,8 @@ func TestS3PerfProbe(t *testing.T) {
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), perfTimeout())
 	defer cancel()
-	var rows int64
-	_, stats, queryErr := db.QueryChunksWithStats(ctx, scene.SQL, func(chunk *Chunk) error {
-		rows += int64(chunk.RowCount())
-		return nil
-	})
+	_, stats, queryErr := db.QueryChunksWithStats(ctx, scene.SQL, func(*Chunk) error { return nil })
+	rows := stats.Rows
 	wall := time.Since(start)
 	_, cpuAfter, _ := minIOLargeSystemMetrics()
 	pprof.StopCPUProfile()

@@ -23,6 +23,11 @@ func (a *HashAggregate) consumeGlobal(ctx context.Context, chunk *vector.DataChu
 		return nil
 	}
 	states := a.states.Bytes()
+	if len(a.specs) > 1 {
+		if handled, err := a.consumeDoubleStats(ctx, chunk, states); handled {
+			return err
+		}
+	}
 	for ai, bound := range a.specs {
 		offset := a.layout.States[ai].Offset
 		st := states[offset : offset+aggregateStateWidth]

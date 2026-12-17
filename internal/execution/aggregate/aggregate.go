@@ -127,6 +127,10 @@ func normalizeGroupHash(hash uint64) uint64 {
 	return hash
 }
 
+// Radix spill partitions share low hash bits. Fold in the upper half only
+// when choosing a probe location; stored hashes and partition IDs stay intact.
+func groupHome(hash uint64) int { return int(hash ^ (hash >> 32)) }
+
 func (t *groupTable) prepareInsert() error {
 	if (t.count+1)*10 >= t.capacity*7 {
 		return t.grow()
@@ -138,7 +142,7 @@ func (t *groupTable) insertKnown(hash uint64, row int) {
 	hash = normalizeGroupHash(hash)
 	mask := t.capacity - 1
 	for probe := 0; probe < t.capacity; probe++ {
-		slot := (int(hash) + probe) & mask
+		slot := (groupHome(hash) + probe) & mask
 		offset := slot * 8
 		if binary.LittleEndian.Uint64(t.hashes[offset:offset+8]) == 0 {
 			binary.LittleEndian.PutUint64(t.hashes[offset:offset+8], hash)
@@ -413,7 +417,7 @@ func (a *HashAggregate) findOrInsert(projected *vector.DataChunk, row int, hash 
 	hash = normalizeGroupHash(hash)
 	mask := a.table.capacity - 1
 	for probe := 0; probe < a.table.capacity; probe++ {
-		slot := (int(hash) + probe) & mask
+		slot := (groupHome(hash) + probe) & mask
 		stored := binary.LittleEndian.Uint64(a.table.hashes[slot*8 : slot*8+8])
 		if stored == 0 {
 			index := a.groups.Count()
@@ -459,6 +463,11 @@ func (a *HashAggregate) Consume(ctx context.Context, chunk *vector.DataChunk) er
 		return a.consumeGlobal(ctx, chunk)
 	}
 	projected := a.projected(chunk)
+	if len(projected.Columns) == 1 && projected.Columns[0].Kind == vector.Dictionary {
+		if handled, err := a.consumeDictionaryCounts(ctx, projected); handled {
+			return err
+		}
+	}
 	var groupIDs [vector.DefaultVectorSize]int
 	if handled, err := a.findDictionaryGroups(ctx, projected, groupIDs[:chunk.Cardinality]); handled || err != nil {
 		if err != nil {
@@ -1020,7 +1029,7 @@ func (a *HashAggregate) findOrInsertEncoded(row []byte, hashv uint64) (int, erro
 	hashv = normalizeGroupHash(hashv)
 	mask := a.table.capacity - 1
 	for probe := 0; probe < a.table.capacity; probe++ {
-		slot := (int(hashv) + probe) & mask
+		slot := (groupHome(hashv) + probe) & mask
 		stored := binary.LittleEndian.Uint64(a.table.hashes[slot*8 : slot*8+8])
 		if stored == 0 {
 			index := a.groups.Count()

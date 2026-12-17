@@ -183,6 +183,21 @@ func newValueStream(data []byte, physical PhysicalType, leaf *SchemaNode) *value
 	return &valueStream{data: data, physical: physical, leaf: leaf}
 }
 
+// plainByteArrayAt borrows one PLAIN BYTE_ARRAY value and returns the next
+// offset without advancing a stream, so previews and decoders share validation.
+func plainByteArrayAt(data []byte, off int) ([]byte, int, error) {
+	if off < 0 || off > len(data)-4 {
+		return nil, off, errors.New("parquet: byte-array length exhausted")
+	}
+	n := int(binary.LittleEndian.Uint32(data[off:]))
+	start := off + 4
+	if n < 0 || n > len(data)-start {
+		return nil, off, errors.New("parquet: byte-array value exhausted")
+	}
+	end := start + n
+	return data[start:end], end, nil
+}
+
 func (s *valueStream) NextInto(dst *vector.Vector, row int) error {
 	switch s.physical {
 	case TypeBoolean:
@@ -270,16 +285,11 @@ func (s *valueStream) NextInto(dst *vector.Vector, row int) error {
 		s.off += 8
 		return nil
 	case TypeByteArray:
-		if s.off+4 > len(s.data) {
-			return errors.New("parquet: byte-array length exhausted")
+		value, next, err := plainByteArrayAt(s.data, s.off)
+		if err != nil {
+			return err
 		}
-		n := int(binary.LittleEndian.Uint32(s.data[s.off : s.off+4]))
-		s.off += 4
-		if n < 0 || s.off+n > len(s.data) {
-			return errors.New("parquet: byte-array value exhausted")
-		}
-		value := s.data[s.off : s.off+n]
-		s.off += n
+		s.off = next
 		if dst.Type.ID == coretypes.Decimal {
 			return setDecimalBigEndian(dst, row, value)
 		}
@@ -512,22 +522,62 @@ func (s *dictionaryIndexStream) Read(dst []uint32) error {
 			dst = dst[n:]
 		} else if h.packedLeft > 0 {
 			n := min(len(dst), h.packedLeft)
-			for i := 0; i < n; i++ {
-				dst[i] = packedWord(h.packed, h.packedBit+i*h.bitWidth, h.bitWidth)
-			}
+			unpackIndices(dst[:n], h.packed, h.packedBit, h.bitWidth)
 			h.packedBit += n * h.bitWidth
 			h.packedLeft -= n
 			dst = dst[n:]
 		} else {
-			value, err := h.Next()
-			if err != nil {
+			if err := h.nextRun(); err != nil {
 				return err
 			}
-			dst[0] = value
-			dst = dst[1:]
 		}
 	}
 	return nil
+}
+
+// unpackIndices amortizes byte offsets, masks and bounds checks over a
+// machine word. nextRun has checked the exact size of the packed run.
+// Never read past its end: short tails and wide indices keep packedWord.
+func unpackIndices(dst []uint32, data []byte, bit, width int) {
+	if width == 0 {
+		clear(dst)
+		return
+	}
+	shift := uint(width)
+	mask := uint32((uint64(1) << shift) - 1)
+	if width <= 8 {
+		// Eight indices advance an integral number of bytes, so the
+		// initial intra-byte shift is invariant (and zero at width 8).
+		start, skip := bit>>3, uint(bit&7)
+		for len(dst) >= 8 && len(data)-start >= 8 {
+			word := binary.LittleEndian.Uint64(data[start:]) >> skip
+			dst[0] = uint32(word) & mask
+			dst[1] = uint32(word>>shift) & mask
+			dst[2] = uint32(word>>(2*shift)) & mask
+			dst[3] = uint32(word>>(3*shift)) & mask
+			dst[4] = uint32(word>>(4*shift)) & mask
+			dst[5] = uint32(word>>(5*shift)) & mask
+			dst[6] = uint32(word>>(6*shift)) & mask
+			dst[7] = uint32(word>>(7*shift)) & mask
+			start += width
+			dst = dst[8:]
+		}
+		bit = start*8 + int(skip)
+	} else if width <= 14 {
+		// Four 14-bit values plus at most seven unaligned bits fit in 64.
+		for len(dst) >= 4 && len(data)-(bit>>3) >= 8 {
+			word := binary.LittleEndian.Uint64(data[bit>>3:]) >> uint(bit&7)
+			dst[0] = uint32(word) & mask
+			dst[1] = uint32(word>>shift) & mask
+			dst[2] = uint32(word>>(2*shift)) & mask
+			dst[3] = uint32(word>>(3*shift)) & mask
+			bit += width * 4
+			dst = dst[4:]
+		}
+	}
+	for i := range dst {
+		dst[i] = packedWord(data, bit+i*width, width)
+	}
 }
 
 // Read up to 32 packed bits using byte/word loads instead of a per-bit loop.

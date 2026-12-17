@@ -124,6 +124,15 @@ func compareVectorBatch(left, right *vector.Vector, count int, compare func([]by
 	if left.Type.ID == types.Varchar {
 		l, _ := left.BorrowBytes()
 		r, _ := right.BorrowBytes()
+		if count > 0 && count <= right.Count() && right.IsConstant() {
+			b, bv := r.Value(0)
+			for row := 0; row < count; row++ {
+				a, av := l.Value(row)
+				valid := av && bv
+				consume(row, valid && predicate(compare(a, b)), valid)
+			}
+			return
+		}
 		for row := 0; row < count; row++ {
 			a, av := l.Value(row)
 			b, bv := r.Value(row)
@@ -137,6 +146,23 @@ func compareVectorBatch(left, right *vector.Vector, count int, compare func([]by
 	} else {
 		l, _ := left.BorrowFixedWidth()
 		r, _ := right.BorrowFixedWidth()
+		if count > 0 && count <= right.Count() && right.IsConstant() {
+			b, bv := r.Value(0)
+			if data, validity, ok := l.FlatData(); ok && count <= left.Count() && validity.AllValid(count) && bv {
+				width, _ := left.Type.FixedSize()
+				for row := 0; row < count; row++ {
+					a := data[row*width : (row+1)*width]
+					consume(row, predicate(compare(a, b)), true)
+				}
+				return
+			}
+			for row := 0; row < count; row++ {
+				a, av := l.Value(row)
+				valid := av && bv
+				consume(row, valid && predicate(compare(a, b)), valid)
+			}
+			return
+		}
 		for row := 0; row < count; row++ {
 			a, av := l.Value(row)
 			b, bv := r.Value(row)
