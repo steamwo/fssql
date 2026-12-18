@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"io"
 	"path"
-	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -175,55 +173,47 @@ func (d *Driver) Stat(ctx context.Context, uri vfs.URI) (vfs.ObjectInfo, error) 
 	return vfs.ObjectInfo{URI: uri, Size: info.Size, Identity: infoIdentity(info)}, nil
 }
 
-// List 使用 MLSD 结果构造稳定分页；不解析面向人的 LIST 文本作为 Stable 行为。
-func (d *Driver) List(ctx context.Context, uri vfs.URI, opts vfs.ListOptions) (vfs.ListPage, error) {
-	if err := d.validateURI(uri); err != nil {
+// List pages the bounded MLSD result. FileSetPlanner instead uses WalkList.
+func (d *Driver) List(ctx context.Context, base vfs.URI, opts vfs.ListOptions) (vfs.ListPage, error) {
+	entries, err := d.directoryEntries(ctx, base, opts.Prefix)
+	if err != nil {
 		return vfs.ListPage{}, err
 	}
+	return remote.PageDirectoryEntries(entries, opts)
+}
+
+// WalkList lists one fixed directory once; the planner applies the glob.
+func (d *Driver) WalkList(ctx context.Context, base vfs.URI, prefix string, visit func(vfs.ListEntry) error) error {
+	entries, err := d.directoryEntries(ctx, base, prefix)
+	if err != nil {
+		return err
+	}
+	return remote.WalkDirectoryEntries(ctx, entries, visit)
+}
+
+func (d *Driver) directoryEntries(ctx context.Context, base vfs.URI, prefix string) ([]vfs.ListEntry, error) {
+	if err := d.validateURI(base); err != nil {
+		return nil, err
+	}
+	dir, namePrefix := remote.ListDirectoryPrefix(base, prefix)
 	var entries []DirEntry
-	if err := d.withSession(ctx, func(session Session) error {
-		value, err := session.List(ctx, uriPath(uri))
-		if err == nil {
-			entries = value
-		}
+	if err := d.withSession(ctx, func(s Session) error {
+		var err error
+		entries, err = s.List(ctx, uriPath(dir))
 		return err
 	}); err != nil {
-		return vfs.ListPage{}, err
+		return nil, err
 	}
-	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
-	start := 0
-	if opts.ContinuationToken != "" {
-		value, err := strconv.Atoi(opts.ContinuationToken)
-		if err != nil || value < 0 {
-			return vfs.ListPage{}, errors.New("ftp: invalid continuation token")
-		}
-		start = value
-	}
-	max := opts.MaxKeys
-	if max <= 0 {
-		max = 1000
-	}
-	prefix := strings.TrimPrefix(opts.Prefix, "/")
-	out := vfs.ListPage{}
-	for index := start; index < len(entries) && len(out.Entries) < max; index++ {
-		entry := entries[index]
-		if !strings.HasPrefix(entry.Name, prefix) {
+	out := make([]vfs.ListEntry, 0, len(entries))
+	for _, entry := range entries {
+		if entry.Info.IsDir || !strings.HasPrefix(entry.Name, namePrefix) {
 			continue
 		}
-		raw := d.SchemeName + "://" + uri.Host + path.Join(uriPath(uri), entry.Name)
-		entryURI, err := vfs.ParseURI(raw)
+		u, err := remote.ListChildURI(dir, entry.Name)
 		if err != nil {
-			return vfs.ListPage{}, err
+			return nil, err
 		}
-		out.Entries = append(out.Entries, vfs.ListEntry{URI: entryURI, Size: entry.Info.Size, Identity: infoIdentity(entry.Info)})
-		start = index + 1
-	}
-	for index := start; index < len(entries); index++ {
-		if strings.HasPrefix(entries[index].Name, prefix) {
-			out.Truncated = true
-			out.NextContinuationToken = strconv.Itoa(start)
-			break
-		}
+		out = append(out, vfs.ListEntry{URI: u, Size: entry.Info.Size, Identity: infoIdentity(entry.Info)})
 	}
 	return out, nil
 }

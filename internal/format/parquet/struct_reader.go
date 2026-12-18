@@ -60,14 +60,7 @@ func NewStructColumnReader(driver vfs.Driver, uri vfs.URI, identity vfs.ObjectId
 }
 
 func metadataForPath(rg RowGroup, path []string) *ColumnMetaData {
-	want := strings.Join(path, ".")
-	for i := range rg.Columns {
-		meta := rg.Columns[i].MetaData
-		if meta != nil && strings.Join(meta.PathInSchema, ".") == want {
-			return meta
-		}
-	}
-	return nil
+	return findColumnMeta(rg, path)
 }
 
 func (r *StructColumnReader) RowPosition() int64 { return r.rowPosition }

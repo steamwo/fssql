@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"io"
 	"path"
-	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -141,64 +139,50 @@ func (d *Driver) Stat(ctx context.Context, u vfs.URI) (out vfs.ObjectInfo, err e
 	}
 	return vfs.ObjectInfo{URI: u, Size: fi.Size, Identity: infoIdentity(fi)}, nil
 }
-func (d *Driver) List(ctx context.Context, u vfs.URI, opts vfs.ListOptions) (vfs.ListPage, error) {
-	if err := d.validateURI(u); err != nil {
-		return vfs.ListPage{}, err
-	}
-	prefix := strings.TrimPrefix(opts.Prefix, "/")
-	dir := "/"
-	basePrefix := prefix
-	if slash := strings.LastIndex(prefix, "/"); slash >= 0 {
-		dir = "/" + prefix[:slash]
-		basePrefix = prefix[slash+1:]
-	}
-	var entries []DirEntry
-	err := d.withSession(ctx, func(s Session) error {
-		v, e := s.List(ctx, dir)
-		if e == nil {
-			entries = v
-		}
-		return e
-	})
+func (d *Driver) List(ctx context.Context, base vfs.URI, opts vfs.ListOptions) (vfs.ListPage, error) {
+	entries, err := d.directoryEntries(ctx, base, opts.Prefix)
 	if err != nil {
 		return vfs.ListPage{}, err
 	}
-	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
-	start := 0
-	if opts.ContinuationToken != "" {
-		n, e := strconv.Atoi(opts.ContinuationToken)
-		if e != nil || n < 0 {
-			return vfs.ListPage{}, fmt.Errorf("sftp: invalid continuation token")
-		}
-		start = n
+	return remote.PageDirectoryEntries(entries, opts)
+}
+
+// WalkList lists one fixed directory once; the planner applies the glob.
+func (d *Driver) WalkList(ctx context.Context, base vfs.URI, prefix string, visit func(vfs.ListEntry) error) error {
+	entries, err := d.directoryEntries(ctx, base, prefix)
+	if err != nil {
+		return err
 	}
-	max := opts.MaxKeys
-	if max <= 0 {
-		max = 1000
+	return remote.WalkDirectoryEntries(ctx, entries, visit)
+}
+
+func (d *Driver) directoryEntries(ctx context.Context, base vfs.URI, prefix string) ([]vfs.ListEntry, error) {
+	if err := d.validateURI(base); err != nil {
+		return nil, err
 	}
-	out := vfs.ListPage{}
-	for i := start; i < len(entries) && len(out.Entries) < max; i++ {
-		e := entries[i]
-		if !strings.HasPrefix(e.Name, basePrefix) {
+	dir, namePrefix := remote.ListDirectoryPrefix(base, prefix)
+	var entries []DirEntry
+	if err := d.withSession(ctx, func(s Session) error {
+		var err error
+		entries, err = s.List(ctx, uriPath(dir))
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	out := make([]vfs.ListEntry, 0, len(entries))
+	for _, entry := range entries {
+		if entry.Info.IsDir || !strings.HasPrefix(entry.Name, namePrefix) {
 			continue
 		}
-		raw := "sftp://" + u.Host + path.Join(dir, e.Name)
-		entryURI, parseErr := vfs.ParseURI(raw)
-		if parseErr != nil {
-			return vfs.ListPage{}, parseErr
+		u, err := remote.ListChildURI(dir, entry.Name)
+		if err != nil {
+			return nil, err
 		}
-		out.Entries = append(out.Entries, vfs.ListEntry{URI: entryURI, Size: e.Info.Size, Identity: infoIdentity(e.Info)})
-		start = i + 1
-	}
-	for i := start; i < len(entries); i++ {
-		if strings.HasPrefix(entries[i].Name, basePrefix) {
-			out.Truncated = true
-			out.NextContinuationToken = strconv.Itoa(start)
-			break
-		}
+		out = append(out, vfs.ListEntry{URI: u, Size: entry.Info.Size, Identity: infoIdentity(entry.Info)})
 	}
 	return out, nil
 }
+
 func (d *Driver) ReadRange(ctx context.Context, r vfs.RangeRequest, scope *memory.Scope, bm *memory.BufferManager) (vfs.RangeResult, error) {
 	if err := d.validateURI(r.URI); err != nil {
 		return vfs.RangeResult{}, err

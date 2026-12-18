@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/steamwo/fssql/internal/core/memory"
+	"github.com/steamwo/fssql/internal/storage/objectview"
 	storagetemp "github.com/steamwo/fssql/internal/storage/temp"
 )
 
@@ -290,10 +291,18 @@ func TestCompressedLocalGlobAndMixedRepresentations(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	compressionSum(t, db, "SELECT CAST(sum(id) AS BIGINT) FROM read_csv('file:///"+filepath.ToSlash(filepath.Join(root, "*.data"))+"',header=true)", 54)
-	_, err = db.QueryChunks(context.Background(), "SELECT * FROM read_csv('file:///"+filepath.ToSlash(filepath.Join(root, "a.data"))+"',compression='gzip')", func(*Chunk) error { return nil })
-	if err == nil {
-		t.Fatal("compression mismatch accepted")
+	pattern, err := FileURI(filepath.Join(root, "*.data"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	compressionSum(t, db, "SELECT CAST(sum(id) AS BIGINT) FROM read_csv('"+pattern+"',header=true)", 54)
+	plainURI, err := FileURI(filepath.Join(root, "a.data"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.QueryChunks(context.Background(), "SELECT * FROM read_csv('"+plainURI+"',compression='gzip')", func(*Chunk) error { return nil })
+	if !errors.Is(err, objectview.ErrCompressionMismatch) {
+		t.Fatalf("expected gzip magic mismatch, got %v", err)
 	}
 	if db.MemoryUsed() != 0 || db.temporary.Used() != 0 {
 		t.Fatal("local mismatch retained state")

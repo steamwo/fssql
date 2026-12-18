@@ -8,14 +8,12 @@ import (
 	"sync"
 
 	"github.com/steamwo/fssql/internal/core/memory"
-	"github.com/steamwo/fssql/internal/core/types"
 	"github.com/steamwo/fssql/internal/core/vector"
 	"github.com/steamwo/fssql/internal/introspection"
 	"github.com/steamwo/fssql/internal/storage/fileset"
 	"github.com/steamwo/fssql/internal/storage/vfs"
 )
 
-const defaultNDJSONSampleBytes int64 = 1 << 20
 const defaultNDJSONRangeBytes int64 = 4 << 20
 const defaultNDJSONSerialRangeBytes int64 = 1 << 20
 
@@ -63,16 +61,16 @@ type NDJSONBindOptions struct {
 	MaxRows                     int
 }
 type NDJSONBinding struct {
-	scanSet  *fileset.ScanSet
-	schema   InferredSchema
-	explicit bool
+	scanSet      *fileset.ScanSet
+	schema       InferredSchema
+	schemaFiles  int
+	explicit     bool
+	strictSchema bool
 }
 
 func (b NDJSONBinding) ScanSet() *fileset.ScanSet { return b.scanSet }
 func (b NDJSONBinding) Schema() InferredSchema {
-	out := b.schema
-	out.Fields = append([]types.StructField(nil), b.schema.Fields...)
-	return out
+	return InferredSchema{Fields: cloneJSONFields(b.schema.Fields), SampleRows: b.schema.SampleRows}
 }
 func (b NDJSONBinding) MatchedFiles() int {
 	if b.scanSet == nil {
@@ -101,7 +99,7 @@ func NewNDJSONBinder(r *vfs.Registry, s *memory.Scope, bm *memory.BufferManager)
 	return &NDJSONBinder{registry: r, planner: fileset.NewPlanner(r), scope: s, bm: bm}, nil
 }
 func (b *NDJSONBinder) Bind(ctx context.Context, pattern string, opts NDJSONBindOptions) (NDJSONBinding, error) {
-	pattern, fileOpts, columns, err := fileOptions(pattern, opts.FileSet, b.registry)
+	pattern, fileOpts, declared, err := fileOptions(pattern, opts.FileSet, b.registry)
 	if err != nil {
 		return NDJSONBinding{}, err
 	}
@@ -109,77 +107,16 @@ func (b *NDJSONBinder) Bind(ctx context.Context, pattern string, opts NDJSONBind
 	if err != nil {
 		return NDJSONBinding{}, err
 	}
-	if len(columns) != 0 {
-		return NDJSONBinding{scanSet: scanSet, schema: InferredSchema{Fields: columns}, explicit: true}, nil
+	if len(declared.columns) != 0 {
+		return NDJSONBinding{scanSet: scanSet, schema: InferredSchema{Fields: declared.columns}, explicit: true, strictSchema: declared.strict}, nil
 	}
-	file := scanSet.Files()[0]
-	if file.Size <= 0 {
-		return NDJSONBinding{}, fmt.Errorf("json: empty NDJSON file")
-	}
-	caps, err := b.registry.EffectiveCapabilities(ctx, file.URI)
+	schema, schemaFiles, err := inferFileSetRecords(ctx, b.registry, scanSet.Files(), b.scope, b.bm, sourceSampleOptions{
+		bytes: opts.SampleBytes, maxBytes: opts.MaxSampleBytes, rows: opts.MaxRows, frame: frameNDJSONSample,
+	})
 	if err != nil {
 		return NDJSONBinding{}, err
 	}
-	if !caps.Has(vfs.RandomRead) {
-		return NDJSONBinding{}, fmt.Errorf("json: NDJSON bind requires RandomRead")
-	}
-	d, err := b.registry.DriverFor(file.URI)
-	if err != nil {
-		return NDJSONBinding{}, err
-	}
-	sample := opts.SampleBytes
-	if sample <= 0 {
-		sample = defaultNDJSONSampleBytes
-	}
-	maxSample := opts.MaxSampleBytes
-	if maxSample <= 0 {
-		maxSample = 8 << 20
-	}
-	if sample > file.Size {
-		sample = file.Size
-	}
-	if maxSample > file.Size {
-		maxSample = file.Size
-	}
-	maxRows := opts.MaxRows
-	if maxRows <= 0 {
-		maxRows = 2048
-	}
-	for {
-		res, err := vfs.ReadInputRange(ctx, d.ReadRange, vfs.RangeRequest{URI: file.URI, Offset: 0, Length: sample, Expected: &file.Identity, Tag: memory.TagReadAhead}, b.scope, b.bm)
-		if err != nil {
-			return NDJSONBinding{}, err
-		}
-		// records 只是 managed range buffer 的 slice views；InferRecords 完成前不能 Release buffer。
-		sampleData, _ := trimNDJSONUTF8BOM(res.Buffer.Bytes())
-		records, _, _ := FrameNDJSON(sampleData, sample == file.Size, maxRows)
-		if len(records) > 0 {
-			schema, inferErr := InferRecords(records, maxRows)
-			res.Buffer.Release()
-			if inferErr == nil {
-				return NDJSONBinding{scanSet: scanSet, schema: schema}, nil
-			}
-			if sample >= maxSample || sample >= file.Size {
-				return NDJSONBinding{}, inferErr
-			}
-		} else {
-			res.Buffer.Release()
-			if sample >= maxSample || sample >= file.Size {
-				return NDJSONBinding{}, fmt.Errorf("json: no complete NDJSON records")
-			}
-		}
-		next := sample * 2
-		if next > maxSample {
-			next = maxSample
-		}
-		if next > file.Size {
-			next = file.Size
-		}
-		if next == sample {
-			return NDJSONBinding{}, fmt.Errorf("json: inference sample stalled")
-		}
-		sample = next
-	}
+	return NDJSONBinding{scanSet: scanSet, schema: schema, schemaFiles: schemaFiles}, nil
 }
 func (b *NDJSONBinder) InspectSource(ctx context.Context, pattern string, opts NDJSONBindOptions) (introspection.SourceReport, error) {
 	binding, err := b.Bind(ctx, pattern, opts)
@@ -189,7 +126,7 @@ func (b *NDJSONBinder) InspectSource(ctx context.Context, pattern string, opts N
 	if binding.explicit {
 		return introspection.NewSourceReport(binding.Schema().Fields, introspection.SchemaSourceExplicit, introspection.ConfidenceExact, binding.MatchedFiles(), 0, binding.Fingerprint(), false, false), nil
 	}
-	return introspection.NewSourceReport(binding.Schema().Fields, introspection.SchemaSourceSampleInferred, introspection.ConfidenceSampled, binding.MatchedFiles(), 1, binding.Fingerprint(), false, false), nil
+	return introspection.NewSourceReport(binding.Schema().Fields, introspection.SchemaSourceSampleInferred, introspection.ConfidenceSampled, binding.MatchedFiles(), binding.schemaFiles, binding.Fingerprint(), false, false), nil
 }
 
 type NDJSONScanOptions struct {
@@ -214,6 +151,7 @@ type NDJSONSource struct {
 	serialRangeBytes int64
 	mu               sync.Mutex
 	jobs             []ndjsonJob
+	remainders       []ndjsonJob // LIFO continuation jobs, separate from unclaimed files.
 	failed           error
 	serialMu         sync.Mutex
 }
@@ -304,10 +242,17 @@ func (s *NDJSONSource) take() (ndjsonJob, bool, error) {
 	if s.failed != nil {
 		return ndjsonJob{}, false, s.failed
 	}
+	if n := len(s.remainders); n != 0 {
+		j := s.remainders[n-1]
+		s.remainders[n-1] = ndjsonJob{}
+		s.remainders = s.remainders[:n-1]
+		return j, true, nil
+	}
 	if len(s.jobs) == 0 {
 		return ndjsonJob{}, false, nil
 	}
 	j := s.jobs[0]
+	s.jobs[0] = ndjsonJob{}
 	s.jobs = s.jobs[1:]
 	return j, true, nil
 }
@@ -316,7 +261,9 @@ func (s *NDJSONSource) pushFront(j ndjsonJob) {
 		return
 	}
 	s.mu.Lock()
-	s.jobs = append([]ndjsonJob{j}, s.jobs...)
+	if s.failed == nil {
+		s.remainders = append(s.remainders, j)
+	}
 	s.mu.Unlock()
 }
 func (s *NDJSONSource) fail(err error) {
@@ -325,6 +272,7 @@ func (s *NDJSONSource) fail(err error) {
 		s.failed = err
 	}
 	s.jobs = nil
+	s.remainders = nil
 	s.mu.Unlock()
 }
 func (s *NDJSONSource) Next(ctx context.Context) (*vector.DataChunk, bool, error) {
@@ -418,7 +366,7 @@ func (s *NDJSONSource) runJob(ctx context.Context, j ndjsonJob) (*vector.DataChu
 			res.Buffer.Release()
 			return nil, rem, nil
 		}
-		if s.countOnly {
+		if s.countOnly && !s.binding.strictSchema {
 			err := validateCountRecords(ctx, records, s.binding.schema.Fields, s.scope, s.bm)
 			res.Buffer.Release()
 			if err != nil {
@@ -426,7 +374,10 @@ func (s *NDJSONSource) runJob(ctx context.Context, j ndjsonJob) (*vector.DataChu
 			}
 			return &vector.DataChunk{Cardinality: len(records)}, rem, nil
 		}
-		chunk, err := DecodeRecords(records, s.binding.schema.Fields, s.projection, s.scope, s.bm)
+		chunk, err := decodeRecordsWithPolicy(records, s.binding.schema.Fields, s.projection, s.scope, s.bm, recordDecodePolicy{
+			preserveWholeNumbers: !s.binding.explicit || s.binding.strictSchema,
+			strictSchema:         s.binding.strictSchema,
+		})
 		res.Buffer.Release()
 		if err != nil {
 			return nil, nil, err

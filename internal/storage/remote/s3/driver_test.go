@@ -191,7 +191,7 @@ func TestListPage(t *testing.T) {
 
 func TestObjectURLPreservesEscaping(t *testing.T) {
 	d, ts := newTestDriver(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.EscapedPath() != "/bucket/dir/a%20b%20%C3%BC.parquet" {
+		if r.URL.EscapedPath() != "/bucket/dir//a%20b%20%C3%BC%2B%2A%23%3F%25.parquet" {
 			t.Errorf("escaped path=%q", r.URL.EscapedPath())
 		}
 		w.Header().Set("Content-Length", "1")
@@ -199,7 +199,7 @@ func TestObjectURLPreservesEscaping(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer ts.Close()
-	u, err := vfs.ParseURI("s3://bucket/dir/a%20b%20%C3%BC.parquet")
+	u, err := vfs.ParseURI("s3://bucket/dir//a%20b%20%C3%BC%2B%2A%23%3F%25.parquet")
 	if err != nil {
 		t.Fatal(err)
 	}

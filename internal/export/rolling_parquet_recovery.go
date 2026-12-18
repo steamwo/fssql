@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"path"
 
 	"github.com/steamwo/fssql/internal/core/memory"
 	"github.com/steamwo/fssql/internal/storage/vfs"
@@ -27,9 +26,7 @@ func (c *PublishCoordinator) recoverRollingParquet(ctx context.Context, store Ma
 		if entry.Path != fmt.Sprintf("part-%s-%08d.parquet", manifest.JobID, i) || entry.PublishedIdentity == nil || !entry.PublishedIdentity.Stable() {
 			return ExportRecoveryResult{}, jobError(manifest, ErrInvalidManifest)
 		}
-		uri := root
-		uri.Path = path.Join(root.Path, entry.Path)
-		uri.Raw = uri.String()
+		uri := root.JoinRelativePath(entry.Path)
 		caps, err := c.Registry.EffectiveCapabilities(ctx, uri)
 		if err != nil || !caps.Has(vfs.AtomicPublishWrite) {
 			return ExportRecoveryResult{}, jobError(manifest, errors.Join(ErrExportNotRecoverable, err))
@@ -38,9 +35,7 @@ func (c *PublishCoordinator) recoverRollingParquet(ctx context.Context, store Ma
 			return ExportRecoveryResult{}, jobError(manifest, err)
 		}
 	}
-	finalURI := root
-	finalURI.Path = path.Join(root.Path, "manifest.json")
-	finalURI.Raw = finalURI.String()
+	finalURI := root.JoinRelativePath("manifest.json")
 	committer, err := NewDurableCommitter(manifest, c.Registry, c.Scope, c.Buffers, CommitOptions{FinalManifestURI: finalURI.String()}, store)
 	if err != nil {
 		return ExportRecoveryResult{}, jobError(manifest, err)

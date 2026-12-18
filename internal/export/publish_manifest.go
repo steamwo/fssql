@@ -27,10 +27,21 @@ func NewPublishManifest(jobID, query, source, format, compression string, intent
 		return nil, err
 	}
 	file := path.Base(u.Path)
-	u.Path = path.Dir(u.Path)
+	if u.Scheme == "s3" {
+		u, file, err = u.SplitS3ObjectKey()
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		u.Path = path.Dir(u.Path)
+	}
 	m, err := NewManifest(jobID, query, source, u.String(), format, compression, "staged_publish", []string{file})
 	if err != nil {
 		return nil, err
+	}
+	if u.Scheme == "s3" {
+		// NewManifest trims ordinary file names; an S3 key is an exact string.
+		m.FileStates[0].Path = file
 	}
 	m.ManifestVersion, m.Revision = 2, 1
 	m.Publish = &PublishRecord{Intent: intent}
@@ -81,7 +92,7 @@ func (m *Manifest) validatePublish() error {
 		return bad()
 	}
 	dest, err := vfs.ParseURI(i.Destination)
-	if err != nil || dest.IsHTTP() || dest.Scheme != i.Protocol {
+	if err != nil || dest.IsHTTP() || dest.Scheme != i.Protocol || (dest.Scheme == "s3" && dest.HasGlob()) {
 		return bad()
 	}
 	root, err := vfs.ParseURI(m.Destination.URI)
@@ -89,8 +100,7 @@ func (m *Manifest) validatePublish() error {
 	if err != nil || f.Path != path.Base(f.Path) || strings.ContainsAny(f.Path, "\\") || f.Path == "." || f.Path == ".." {
 		return bad()
 	}
-	root.Path = path.Join(root.Path, f.Path)
-	if root.IdentityKey() != dest.IdentityKey() {
+	if (root.Scheme == "s3" && root.HasGlob()) || root.JoinRelativePath(f.Path).IdentityKey() != dest.IdentityKey() {
 		return bad()
 	}
 	if p.Failure != "" && p.Failure != "conflict" && p.Failure != "not_recoverable" {

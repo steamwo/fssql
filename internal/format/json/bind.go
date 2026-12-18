@@ -1,7 +1,6 @@
 package json
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -32,9 +31,11 @@ type JSONBindOptions struct {
 
 // JSONBinding 是 Query/Inspect 共用的普通 JSON source Bind 结果。
 type JSONBinding struct {
-	scanSet  *fileset.ScanSet // scanSet 是 statement 内不可变文件集合。
-	schema   InferredSchema   // schema 来自现有 InferRecords typed inference。
-	explicit bool
+	scanSet      *fileset.ScanSet // scanSet 是 statement 内不可变文件集合。
+	schema       InferredSchema   // schema 来自现有 InferRecords typed inference。
+	schemaFiles  int              // files that actually contributed sampled records
+	explicit     bool
+	strictSchema bool
 }
 
 // ScanSet 返回冻结 ScanSet；调用方不得修改其文件身份。
@@ -83,7 +84,7 @@ func (b *JSONBinder) Bind(ctx context.Context, pattern string, opts JSONBindOpti
 	if b == nil || b.registry == nil || b.planner == nil || b.scope == nil || b.bm == nil {
 		return JSONBinding{}, errors.New("json: uninitialized source binder")
 	}
-	pattern, fileOpts, columns, err := fileOptions(pattern, opts.FileSet, b.registry)
+	pattern, fileOpts, declared, err := fileOptions(pattern, opts.FileSet, b.registry)
 	if err != nil {
 		return JSONBinding{}, err
 	}
@@ -91,86 +92,16 @@ func (b *JSONBinder) Bind(ctx context.Context, pattern string, opts JSONBindOpti
 	if err != nil {
 		return JSONBinding{}, err
 	}
-	if len(columns) != 0 {
-		return JSONBinding{scanSet: scanSet, schema: InferredSchema{Fields: columns}, explicit: true}, nil
+	if len(declared.columns) != 0 {
+		return JSONBinding{scanSet: scanSet, schema: InferredSchema{Fields: declared.columns}, explicit: true, strictSchema: declared.strict}, nil
 	}
-	file := scanSet.Files()[0]
-	if file.Size <= 0 {
-		return JSONBinding{}, fmt.Errorf("json: cannot infer schema from empty file %s", file.URI.String())
-	}
-	caps, err := b.registry.EffectiveCapabilities(ctx, file.URI)
+	schema, schemaFiles, err := inferFileSetRecords(ctx, b.registry, scanSet.Files(), b.scope, b.bm, sourceSampleOptions{
+		bytes: opts.SampleBytes, maxBytes: opts.MaxSampleBytes, rows: opts.MaxRows, frame: FrameJSONRecords,
+	})
 	if err != nil {
 		return JSONBinding{}, err
 	}
-	if !caps.Has(vfs.RandomRead) {
-		return JSONBinding{}, fmt.Errorf("json: schema inference requires RandomRead for %s", file.URI.String())
-	}
-	driver, err := b.registry.DriverFor(file.URI)
-	if err != nil {
-		return JSONBinding{}, err
-	}
-
-	sample := opts.SampleBytes
-	if sample <= 0 {
-		sample = defaultJSONSampleBytes
-	}
-	maxSample := opts.MaxSampleBytes
-	if maxSample <= 0 {
-		maxSample = defaultJSONMaxBytes
-	}
-	if maxSample < sample {
-		maxSample = sample
-	}
-	if sample > file.Size {
-		sample = file.Size
-	}
-	if maxSample > file.Size {
-		maxSample = file.Size
-	}
-	maxRows := opts.MaxRows
-	if maxRows <= 0 {
-		maxRows = defaultJSONMaxRows
-	}
-
-	for {
-		result, readErr := vfs.ReadInputRange(ctx, driver.ReadRange, vfs.RangeRequest{
-			URI: file.URI, Offset: 0, Length: sample, Expected: &file.Identity, Tag: memory.TagReadAhead,
-		}, b.scope, b.bm)
-		if readErr != nil {
-			return JSONBinding{}, readErr
-		}
-		// records 只是 managed range buffer 的 slice views；InferRecords 完成前不能 Release buffer。
-		records, frameErr := FrameJSONRecords(result.Buffer.Bytes(), sample == file.Size, maxRows)
-		if frameErr == nil && len(records) > 0 {
-			schema, inferErr := InferRecords(records, maxRows)
-			result.Buffer.Release()
-			if inferErr == nil {
-				return JSONBinding{scanSet: scanSet, schema: schema}, nil
-			}
-			return JSONBinding{}, inferErr
-		}
-		result.Buffer.Release()
-		if frameErr != nil && !errors.Is(frameErr, errJSONNeedMoreData) {
-			return JSONBinding{}, frameErr
-		}
-		if sample >= maxSample || sample >= file.Size {
-			if frameErr != nil {
-				return JSONBinding{}, frameErr
-			}
-			return JSONBinding{}, fmt.Errorf("json: no complete object records in bounded sample")
-		}
-		next := sample * 2
-		if next > maxSample {
-			next = maxSample
-		}
-		if next > file.Size {
-			next = file.Size
-		}
-		if next == sample {
-			return JSONBinding{}, fmt.Errorf("json: inference sample stalled")
-		}
-		sample = next
-	}
+	return JSONBinding{scanSet: scanSet, schema: schema, schemaFiles: schemaFiles}, nil
 }
 
 // InspectSource 将同一个 JSON Bind 结果投影为统一 SourceReport。
@@ -186,7 +117,7 @@ func (b *JSONBinder) InspectSource(ctx context.Context, pattern string, opts JSO
 		binding.Schema().Fields,
 		introspection.SchemaSourceSampleInferred,
 		introspection.ConfidenceSampled,
-		binding.MatchedFiles(), 1, binding.Fingerprint(), false, false,
+		binding.MatchedFiles(), binding.schemaFiles, binding.Fingerprint(), false, false,
 	), nil
 }
 
@@ -196,116 +127,14 @@ func FrameJSONRecords(input []byte, final bool, maxRows int) ([][]byte, error) {
 	if maxRows <= 0 {
 		maxRows = defaultJSONMaxRows
 	}
-	data := bytes.TrimSpace(input)
-	if len(data) == 0 {
-		if final {
-			return nil, fmt.Errorf("json: empty source")
-		}
-		return nil, errJSONNeedMoreData
+	var state jsonRuntimeFrameState
+	records, _, _, needMore, err := frameRuntimeJSON(input, final, maxRows, &state)
+	if err == nil && needMore && len(records) == 0 {
+		err = errJSONNeedMoreData
 	}
-	if data[0] == '[' {
-		return frameJSONArray(data, final, maxRows)
-	}
-	return frameJSONValues(data, final, maxRows)
+	return records, err
 }
 
-// frameJSONArray 提取 top-level array 中已经完整的 object elements。
-func frameJSONArray(data []byte, final bool, maxRows int) ([][]byte, error) {
-	pos := skipJSONSpace(data, 1)
-	var out [][]byte
-	for {
-		if pos >= len(data) {
-			if final {
-				return nil, fmt.Errorf("json: unterminated top-level array")
-			}
-			return nil, errJSONNeedMoreData
-		}
-		if data[pos] == ']' {
-			if len(out) == 0 {
-				return nil, fmt.Errorf("json: top-level array contains no object rows")
-			}
-			return out, nil
-		}
-		start := pos
-		end, complete, err := scanJSONValueEnd(data, start)
-		if err != nil {
-			return nil, err
-		}
-		if !complete {
-			if len(out) > 0 {
-				return out, nil
-			}
-			if final {
-				return nil, fmt.Errorf("json: truncated top-level array element")
-			}
-			return nil, errJSONNeedMoreData
-		}
-		if data[start] != '{' {
-			return nil, fmt.Errorf("json: top-level array elements must be objects")
-		}
-		out = append(out, bytes.TrimSpace(data[start:end]))
-		if len(out) >= maxRows {
-			return out, nil
-		}
-		pos = skipJSONSpace(data, end)
-		if pos >= len(data) {
-			if final {
-				return nil, fmt.Errorf("json: unterminated top-level array")
-			}
-			return out, nil
-		}
-		switch data[pos] {
-		case ',':
-			pos = skipJSONSpace(data, pos+1)
-		case ']':
-			return out, nil
-		default:
-			return nil, fmt.Errorf("json: expected comma or ] after array element")
-		}
-	}
-}
-
-// frameJSONValues 支持一个或多个由 whitespace 分隔的 top-level object values。
-func frameJSONValues(data []byte, final bool, maxRows int) ([][]byte, error) {
-	var out [][]byte
-	pos := 0
-	for pos < len(data) {
-		pos = skipJSONSpace(data, pos)
-		if pos >= len(data) {
-			break
-		}
-		if data[pos] != '{' {
-			return nil, fmt.Errorf("json: top-level values must be objects or an object array")
-		}
-		end, complete, err := scanJSONValueEnd(data, pos)
-		if err != nil {
-			return nil, err
-		}
-		if !complete {
-			if len(out) > 0 {
-				return out, nil
-			}
-			if final {
-				return nil, fmt.Errorf("json: truncated top-level object")
-			}
-			return nil, errJSONNeedMoreData
-		}
-		out = append(out, bytes.TrimSpace(data[pos:end]))
-		if len(out) >= maxRows {
-			return out, nil
-		}
-		pos = end
-	}
-	if len(out) == 0 {
-		if final {
-			return nil, fmt.Errorf("json: no object records")
-		}
-		return nil, errJSONNeedMoreData
-	}
-	return out, nil
-}
-
-// scanJSONValueEnd 在不解码 payload 的前提下找到一个完整 JSON value 的结束位置。
 func scanJSONValueEnd(data []byte, start int) (end int, complete bool, err error) {
 	if start < 0 || start >= len(data) {
 		return 0, false, nil

@@ -43,9 +43,10 @@ type Literal struct {
 }
 
 type Filter struct {
-	Column string
-	Op     CompareOp
-	Value  Literal
+	Column     string
+	ColumnPath []string // Exact path when a bound column name may contain dots.
+	Op         CompareOp
+	Value      Literal
 }
 
 // IndexedFilter is a format-neutral filter candidate keyed by the bound relation

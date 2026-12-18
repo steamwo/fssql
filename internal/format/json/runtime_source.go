@@ -1,6 +1,7 @@
 package json
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -35,8 +36,9 @@ const (
 type jsonRuntimeFrameState struct {
 	mode             jsonRuntimeMode // mode 区分 whitespace values 与 object array。
 	arrayExpectValue bool            // arrayExpectValue 表示 array 当前应读取 object/结束括号。
-	arrayDone        bool            // arrayDone 表示已读取 top-level ]，后续只允许 whitespace。
-	sawRecord        bool            // sawRecord 用于拒绝普通 values 模式的空文件。
+	arrayDone        bool            // Only whitespace may follow the final bracket.
+	arrayAfterComma  bool            // A closing bracket after a comma is invalid.
+	prefixChecked    bool            // UTF-8 BOM is allowed only at the file start.
 }
 
 // JSONRuntimeSource 串行扫描 frozen ScanSet 中的普通 JSON 文件。
@@ -125,8 +127,15 @@ func (s *JSONRuntimeSource) Next(ctx context.Context) (*vector.DataChunk, bool, 
 	}
 
 	for {
+		if err := ctx.Err(); err != nil {
+			return nil, false, s.failLocked(err)
+		}
 		if s.fileIndex >= len(s.files) {
 			return nil, false, nil
+		}
+		if s.files[s.fileIndex].Size == 0 {
+			s.finishFileLocked()
+			continue
 		}
 		if err := s.ensureFileLocked(ctx); err != nil {
 			return nil, false, s.failLocked(err)
@@ -144,7 +153,10 @@ func (s *JSONRuntimeSource) Next(ctx context.Context) (*vector.DataChunk, bool, 
 		}
 		if len(records) > 0 {
 			// records 是 carry 的 slice views；DecodeRecords 完成前不能 compact/release carry。
-			chunk, decodeErr := DecodeRecords(records, s.binding.schema.Fields, s.projection, s.scope, s.bm)
+			chunk, decodeErr := decodeRecordsWithPolicy(records, s.binding.schema.Fields, s.projection, s.scope, s.bm, recordDecodePolicy{
+				preserveWholeNumbers: !s.binding.explicit || s.binding.strictSchema,
+				strictSchema:         s.binding.strictSchema,
+			})
 			if decodeErr != nil {
 				return nil, false, s.failLocked(fmt.Errorf("json: decode %s: %w", file.URI, decodeErr))
 			}
@@ -186,8 +198,8 @@ func (s *JSONRuntimeSource) ensureFileLocked(ctx context.Context) error {
 		return nil
 	}
 	file := s.files[s.fileIndex]
-	if file.Size <= 0 {
-		return fmt.Errorf("json: empty runtime file %s", file.URI.String())
+	if file.Size < 0 {
+		return fmt.Errorf("json: unknown runtime file size for %s", file.URI.String())
 	}
 	caps, err := s.registry.EffectiveCapabilities(ctx, file.URI)
 	if err != nil {
@@ -333,12 +345,22 @@ func frameRuntimeJSON(data []byte, final bool, maxRecords int, state *jsonRuntim
 		maxRecords = vector.DefaultVectorSize
 	}
 	pos := 0
+	if !state.prefixChecked {
+		bom := []byte{0xef, 0xbb, 0xbf}
+		if !final && len(data) < len(bom) && bytes.HasPrefix(bom, data) {
+			return nil, 0, false, true, nil
+		}
+		state.prefixChecked = true
+		if bytes.HasPrefix(data, bom) {
+			pos = len(bom)
+		}
+	}
 	if state.mode == jsonRuntimeUnknown {
 		pos = skipJSONSpace(data, pos)
 		consumed = pos
 		if pos >= len(data) {
 			if final {
-				return nil, consumed, false, false, fmt.Errorf("json: empty runtime file")
+				return nil, consumed, true, false, nil
 			}
 			return nil, consumed, false, true, nil
 		}
@@ -362,9 +384,6 @@ func frameRuntimeJSON(data []byte, final bool, maxRecords int, state *jsonRuntim
 			consumed = pos
 			if pos >= len(data) {
 				if final {
-					if !state.sawRecord {
-						return records, consumed, false, false, fmt.Errorf("json: no object records")
-					}
 					return records, consumed, true, false, nil
 				}
 				return records, consumed, false, true, nil
@@ -383,7 +402,6 @@ func frameRuntimeJSON(data []byte, final bool, maxRecords int, state *jsonRuntim
 				return records, consumed, false, true, nil
 			}
 			records = append(records, data[pos:end])
-			state.sawRecord = true
 			pos = end
 			consumed = pos
 			if len(records) >= maxRecords {
@@ -412,6 +430,9 @@ func frameRuntimeJSON(data []byte, final bool, maxRecords int, state *jsonRuntim
 					return records, consumed, false, true, nil
 				}
 				if data[pos] == ']' {
+					if state.arrayAfterComma {
+						return records, consumed, false, false, fmt.Errorf("json: trailing comma in top-level array")
+					}
 					state.arrayDone = true
 					pos++
 					consumed = pos
@@ -431,7 +452,6 @@ func frameRuntimeJSON(data []byte, final bool, maxRecords int, state *jsonRuntim
 					return records, consumed, false, true, nil
 				}
 				records = append(records, data[pos:end])
-				state.sawRecord = true
 				state.arrayExpectValue = false
 				pos = end
 				consumed = pos
@@ -452,6 +472,7 @@ func frameRuntimeJSON(data []byte, final bool, maxRecords int, state *jsonRuntim
 			switch data[pos] {
 			case ',':
 				state.arrayExpectValue = true
+				state.arrayAfterComma = true
 				pos++
 				consumed = pos
 			case ']':

@@ -24,7 +24,9 @@ type davFixture struct {
 	// mu 保护 files 与行为开关。
 	mu sync.Mutex
 	// files 保存路径到对象字节。
-	files map[string][]byte
+	files         map[string][]byte
+	propfindCalls int
+	propfindPath  string
 	// ignoreRange 让 GET 故意返回 200 whole-object，用于 no-silent-fallback 回归测试。
 	ignoreRange bool
 	weakETag    bool
@@ -189,6 +191,8 @@ func (f *davFixture) serveGet(w http.ResponseWriter, r *http.Request, ignoreRang
 // servePropfind 返回 collection 自身与当前 files 的 DAV multistatus。
 func (f *davFixture) servePropfind(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
+	f.propfindCalls++
+	f.propfindPath = r.URL.Path
 	files := make(map[string][]byte, len(f.files))
 	for name, data := range f.files {
 		files[name] = append([]byte(nil), data...)

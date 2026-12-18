@@ -2,7 +2,11 @@ package json
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"math"
+	"strconv"
+
 	"github.com/steamwo/fssql/internal/core/types"
 )
 
@@ -14,6 +18,9 @@ type inferredNode struct {
 	id     types.LogicalTypeID
 	fields []inferredField
 	child  *inferredNode
+	// An integer may not be exactly representable if another sample
+	// would otherwise promote the column to DOUBLE.
+	lossyDouble bool
 }
 type inferredField struct {
 	name string
@@ -24,31 +31,39 @@ func InferRecords(records [][]byte, maxRows int) (InferredSchema, error) {
 	if maxRows <= 0 || maxRows > len(records) {
 		maxRows = len(records)
 	}
-	var root inferredNode
-	for i := 0; i < maxRows; i++ {
-		t := NewTokenizer(records[i])
-		first, err := t.Next()
-		if err != nil {
-			return InferredSchema{}, err
-		}
-		if first.Kind != TokenLBrace {
-			return InferredSchema{}, fmt.Errorf("json: record %d is not object", i+1)
-		}
-		node, err := inferValue(t, first)
-		if err != nil {
-			return InferredSchema{}, err
-		}
-		end, err := t.Next()
-		if err != nil || end.Kind != TokenEOF {
-			return InferredSchema{}, fmt.Errorf("json: trailing data")
-		}
-		root = mergeNode(root, node)
+	root, err := inferRecordsNode(records[:maxRows], inferredNode{})
+	if err != nil {
+		return InferredSchema{}, err
 	}
 	if root.id != types.Struct {
 		return InferredSchema{}, fmt.Errorf("json: no object records")
 	}
-	lt := nodeLogical(root)
-	return InferredSchema{Fields: lt.Fields, SampleRows: maxRows}, nil
+	return InferredSchema{Fields: nodeLogical(root).Fields, SampleRows: maxRows}, nil
+}
+
+// Merge raw inference trees across files before translating unknown NULL/list
+// types into their final public representation.
+func inferRecordsNode(records [][]byte, root inferredNode) (inferredNode, error) {
+	for i := range records {
+		t := NewTokenizer(records[i])
+		first, err := t.Next()
+		if err != nil {
+			return inferredNode{}, err
+		}
+		if first.Kind != TokenLBrace {
+			return inferredNode{}, fmt.Errorf("json: record %d is not object", i+1)
+		}
+		node, err := inferValue(t, first)
+		if err != nil {
+			return inferredNode{}, err
+		}
+		end, err := t.Next()
+		if err != nil || end.Kind != TokenEOF {
+			return inferredNode{}, fmt.Errorf("json: trailing data")
+		}
+		root = mergeNode(root, node)
+	}
+	return root, nil
 }
 func inferValue(t *Tokenizer, first Token) (inferredNode, error) {
 	switch first.Kind {
@@ -60,9 +75,19 @@ func inferValue(t *Tokenizer, first Token) (inferredNode, error) {
 		return inferredNode{id: types.Varchar}, nil
 	case TokenNumber:
 		if !bytes.ContainsAny(first.Raw, ".eE") {
-			if _, err := parseInt64(first.Raw); err == nil {
-				return inferredNode{id: types.BigInt}, nil
+			if i, err := parseInt64(first.Raw); err == nil {
+				f := float64(i)
+				return inferredNode{id: types.BigInt, lossyDouble: math.Abs(f) >= 1<<53 && !jsonWholeNumberPreserved(first.Raw, f)}, nil
 			}
+			// The signed SQL integer is not wide enough. Preserve the
+			// original text rather than silently approximating an integer.
+			return inferredNode{id: types.Varchar}, nil
+		}
+		f, err := strconv.ParseFloat(string(first.Raw), 64)
+		// A valid number can overflow DOUBLE even when spelled with a decimal
+		// point or exponent. Preserve its original token, not an infinity.
+		if errors.Is(err, strconv.ErrRange) || (err == nil && math.Abs(f) >= 1<<53 && !jsonWholeNumberPreserved(first.Raw, f)) {
+			return inferredNode{id: types.Varchar}, nil
 		}
 		return inferredNode{id: types.Double}, nil
 	case TokenLBracket:
@@ -196,16 +221,21 @@ func mergeNode(a, b inferredNode) inferredNode {
 			}
 			return out
 		default:
-			return cloneNode(a)
+			out := cloneNode(a)
+			out.lossyDouble = a.lossyDouble || b.lossyDouble
+			return out
 		}
 	}
 	if (a.id == types.BigInt && b.id == types.Double) || (a.id == types.Double && b.id == types.BigInt) {
+		if a.lossyDouble || b.lossyDouble {
+			return inferredNode{id: types.Varchar}
+		}
 		return inferredNode{id: types.Double}
 	}
 	return inferredNode{id: types.Varchar}
 }
 func cloneNode(n inferredNode) inferredNode {
-	out := inferredNode{id: n.id}
+	out := inferredNode{id: n.id, lossyDouble: n.lossyDouble}
 	if n.child != nil {
 		c := cloneNode(*n.child)
 		out.child = &c

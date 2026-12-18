@@ -23,6 +23,7 @@ type InferenceOptions struct {
 	Final       bool
 	NullLiteral []byte
 	MaxRows     int
+	rawHeaderNames bool // Keep verbatim decoded names when comparing with an explicit schema.
 }
 
 // InferredSchema is the single CSV inference result intended to be embedded in
@@ -203,7 +204,9 @@ func InferSchema(input []byte, opts InferenceOptions, scope *memory.Scope, bm *m
 		return InferredSchema{}, fmt.Errorf("csv: no complete rows available for schema inference")
 	}
 	if opts.Header {
-		names = normalizeHeaderNames(names)
+		if !opts.rawHeaderNames {
+			names = normalizeHeaderNames(names)
+		}
 	} else {
 		names = make([]string, len(columns))
 		for i := range names {

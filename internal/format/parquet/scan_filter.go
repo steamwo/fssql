@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"strings"
 
 	"github.com/steamwo/fssql/internal/core/memory"
 	"github.com/steamwo/fssql/internal/core/types"
@@ -25,9 +24,13 @@ type scanBatchFilter struct {
 func (s *RowGroupScanner) initFilters(filters []scan.Filter, scope *memory.Scope, bm *memory.BufferManager) {
 	s.scope, s.buffers = scope, bm
 	for _, filter := range filters {
+		leaf := findFilterLeaf(s.tree, filter)
+		if leaf == nil {
+			continue
+		}
 		for column, reader := range s.readers {
 			scalar, ok := reader.(*scalarColumnReader)
-			if !ok || strings.Join(scalar.cursor.leaf.Path, ".") != filter.Column {
+			if !ok || scalar.cursor.leaf != leaf {
 				continue
 			}
 			if selectRows := compileScanFilter(scalar.cursor.leaf.Logical, filter); selectRows != nil {
@@ -116,12 +119,12 @@ func compileScanFilter(t types.LogicalType, filter scan.Filter) func(*vector.Vec
 			return semantics.CompareInt64(int64(binary.LittleEndian.Uint64(data)), literal.Int64)
 		}
 	case types.TimestampType:
-		value, err := semantics.ConvertTimestampUnit(literal.Int64, literal.Type.Timestamp.Unit, t.Timestamp.Unit)
-		if err != nil {
+		boundary, ok := convertTimestampFilterLiteral(literal, t)
+		if !ok {
 			return nil
 		}
 		compare = func(data []byte) int {
-			return semantics.CompareInt64(int64(binary.LittleEndian.Uint64(data)), value)
+			return semantics.CompareInt64(int64(binary.LittleEndian.Uint64(data)), boundary.Int64)
 		}
 	case types.Float:
 		compare = func(data []byte) int {

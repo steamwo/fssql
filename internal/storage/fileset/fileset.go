@@ -98,6 +98,14 @@ func (p *Planner) Plan(ctx context.Context, rawPattern string, opts PlanOptions)
 	if patternURI.IsHTTP() && patternURI.HasGlob() {
 		return nil, errors.New("fileset: HTTP URL glob is unsupported")
 	}
+	// These drivers have a bounded single-directory listing, not an
+	// object-store prefix scan or a recursive directory walker.
+	switch patternURI.Scheme {
+	case "ftp", "ftps", "sftp", "webdav", "webdavs":
+		if hasGlob(path.Dir(patternURI.ObjectKey())) {
+			return nil, fmt.Errorf("fileset: %s glob requires a fixed directory; directory wildcards are unsupported", patternURI.Scheme)
+		}
+	}
 	driver, err := p.registry.DriverFor(patternURI)
 	if err != nil {
 		return nil, err
@@ -119,7 +127,11 @@ func (p *Planner) Plan(ctx context.Context, rawPattern string, opts PlanOptions)
 		return newScanSet(patternURI.String(), patternURI.ObjectKey(), []FileSnapshot{f}), nil
 	}
 
-	prefix := extractPrefix(patternURI.ObjectKey())
+	pattern := patternURI.ObjectKey()
+	prefix := extractPrefix(pattern)
+	if s3Pattern, s3Prefix, ok := patternURI.S3Glob(); ok {
+		pattern, prefix = s3Pattern, s3Prefix
+	}
 	base, err := vfs.ParseURI(patternURI.Scheme + "://" + patternURI.Host + "/")
 	if err != nil {
 		return nil, err
@@ -130,13 +142,24 @@ func (p *Planner) Plan(ctx context.Context, rawPattern string, opts PlanOptions)
 	}
 
 	files := make([]FileSnapshot, 0, min(maxFiles, pageSize))
+	var seenS3Keys map[string]struct{}
+	if patternURI.Scheme == "s3" {
+		seenS3Keys = make(map[string]struct{})
+	}
 	visit := func(entry vfs.ListEntry) error {
-		matched, err := matchPath(patternURI.ObjectKey(), entry.URI.ObjectKey())
+		key := entry.URI.ObjectKey()
+		matched, err := matchPath(pattern, key)
 		if err != nil || !matched {
 			return err
 		}
 		if len(files) >= maxFiles {
 			return fmt.Errorf("%w: max=%d", ErrFileLimit, maxFiles)
+		}
+		if seenS3Keys != nil {
+			if _, seen := seenS3Keys[key]; seen {
+				return fmt.Errorf("%w: S3 listed object key %q twice", ErrInvalidListing, key)
+			}
+			seenS3Keys[key] = struct{}{}
 		}
 		f := snapshotFromEntry(entry, opts.HivePartitioning)
 		if p.registry.HasObjectViews() {

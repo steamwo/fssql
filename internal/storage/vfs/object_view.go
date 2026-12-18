@@ -86,9 +86,20 @@ func (r *Registry) ResolveObject(ctx context.Context, u URI, spec ObjectViewSpec
 func (r *Registry) WithObjectViews(views ObjectViewResolver) *Registry {
 	out := &Registry{drivers: make(map[string]Driver, len(r.drivers)), views: views}
 	for scheme, d := range r.drivers {
-		out.drivers[scheme] = &viewDriver{Driver: d, views: views}
+		wrapped := &viewDriver{Driver: d, views: views}
+		if walker, ok := d.(ListWalker); ok {
+			out.drivers[scheme] = &walkViewDriver{viewDriver: wrapped, ListWalker: walker}
+		} else {
+			out.drivers[scheme] = wrapped
+		}
 	}
 	return out
+}
+
+// Listing uses physical entries; matching logical objects happens afterward.
+type walkViewDriver struct {
+	*viewDriver
+	ListWalker
 }
 
 type viewDriver struct {

@@ -44,9 +44,11 @@ type Source struct {
 	lex              LexConfig
 	null             []byte
 	serialRangeBytes int64
+	validateHeaders  bool
 
 	mu             sync.Mutex
 	jobs           []rangeJob
+	remainders     []rangeJob // LIFO continuation jobs; ordinary jobs stay in their original queue.
 	failed         error
 	closed         bool
 	serialMu       sync.Mutex
@@ -84,15 +86,20 @@ func NewSource(ctx context.Context, registry *vfs.Registry, binding SourceBindin
 		lex:              lex,
 		null:             append([]byte(nil), binding.inference.NullLiteral...),
 		serialRangeBytes: serialTarget,
+		validateHeaders:  binding.inference.Header && (binding.strictSchema || (binding.schemaFile != 0 && binding.MatchedFiles() > 1)),
 		limit:            opts.Limit,
 		projection:       append([]int(nil), opts.Projection...),
-		countOnly:        opts.CountOnly,
+		countOnly:        opts.CountOnly && !binding.strictSchema,
 		types:            binding.Types(),
 	}
 	for _, index := range s.projection {
 		if index < 0 || index >= len(s.types) {
 			return nil, fmt.Errorf("csv: projection index %d out of range", index)
 		}
+	}
+	if binding.strictSchema {
+		// Validate every declared value even when its column is not selected.
+		s.projection = nil
 	}
 	// Planning parallel quote-safe boundaries reads the whole file. A small
 	// LIMIT instead uses the bounded sequential path and plans files lazily.
@@ -123,6 +130,13 @@ func (s *Source) planFile(ctx context.Context, file fileset.FileSnapshot, parall
 	serial := !(parallel && caps.Has(vfs.ParallelRandomRead))
 	if serial || file.Size <= target {
 		return []rangeJob{{file: file, length: file.Size, skipHeader: s.binding.inference.Header, serial: serial}}, nil
+	}
+	// Parallel ranges may finish out of order. Validate the header before
+	// exposing any range from this file to another worker.
+	if s.validateHeaders {
+		if err := s.validateParallelHeader(ctx, file); err != nil {
+			return nil, fmt.Errorf("csv: read %s: %w", file.URI, err)
+		}
 	}
 	offsets, err := s.planSafeOffsets(ctx, file, target)
 	if err != nil {
@@ -162,7 +176,11 @@ func (s *Source) planSafeOffsets(ctx context.Context, file fileset.FileSnapshot,
 		if err != nil {
 			return nil, err
 		}
-		summary, sumErr := SummarizeChunk(result.Buffer.Bytes(), s.lex)
+		data := result.Buffer.Bytes()
+		if off == 0 {
+			data, _ = trimCSVUTF8BOM(data)
+		}
+		summary, sumErr := SummarizeChunk(data, s.lex)
 		result.Buffer.Release()
 		if sumErr != nil {
 			return nil, fmt.Errorf("csv: summarize range %d: %w", i, sumErr)
@@ -224,10 +242,17 @@ func (s *Source) takeJob() (rangeJob, bool, error) {
 	if s.closed {
 		return rangeJob{}, false, nil
 	}
+	if n := len(s.remainders); n != 0 {
+		job := s.remainders[n-1]
+		s.remainders[n-1] = rangeJob{}
+		s.remainders = s.remainders[:n-1]
+		return job, true, nil
+	}
 	if len(s.jobs) == 0 {
 		return rangeJob{}, false, nil
 	}
 	job := s.jobs[0]
+	s.jobs[0] = rangeJob{}
 	s.jobs = s.jobs[1:]
 	return job, true, nil
 }
@@ -241,7 +266,7 @@ func (s *Source) pushFront(job rangeJob) {
 		s.mu.Unlock()
 		return
 	}
-	s.jobs = append([]rangeJob{job}, s.jobs...)
+	s.remainders = append(s.remainders, job)
 	s.mu.Unlock()
 }
 
@@ -251,6 +276,7 @@ func (s *Source) fail(err error) {
 		s.failed = err
 	}
 	s.jobs = nil
+	s.remainders = nil
 	s.mu.Unlock()
 }
 
@@ -341,15 +367,11 @@ func (s *Source) runJob(ctx context.Context, job rangeJob) (*vector.DataChunk, *
 			data, prefixConsumed = trimCSVUTF8BOM(data)
 		}
 		if job.skipHeader {
-			headerBytes, ok, _, boundaryErr := FirstSafeRecordBoundary(data, s.lex, BoundaryState{Lex: StateFieldStart})
-			if boundaryErr != nil {
+			headerBytes, complete, err := s.checkHeader(data, readLength == job.length, s.validateHeaders)
+			if err != nil || !complete {
 				s.releaseRead(job, result.Buffer)
-				return nil, nil, boundaryErr
-			}
-			if !ok {
-				s.releaseRead(job, result.Buffer)
-				if readLength == job.length {
-					return nil, nil, fmt.Errorf("csv: header row does not end inside file for %s", job.file.URI.String())
+				if err != nil {
+					return nil, nil, err
 				}
 				readLength = growSerialWindow(readLength, job.length)
 				continue
@@ -417,6 +439,58 @@ func (s *Source) runJob(ctx context.Context, job rangeJob) (*vector.DataChunk, *
 	}
 }
 
+// checkHeader uses the inference parser for header names, including quoted
+// separators and newlines. Inferred names may be normalized; strict comparisons
+// use the verbatim decoded names. EOF can terminate a valid
+// header-only file without a line separator.
+func (s *Source) checkHeader(data []byte, final, compareNames bool) (int, bool, error) {
+	n, complete, _, err := FirstSafeRecordBoundary(data, s.lex, BoundaryState{Lex: StateFieldStart})
+	if err != nil || (!complete && !final) {
+		return 0, false, err
+	}
+	if !complete {
+		n = len(data)
+	}
+	if n == 0 {
+		return 0, true, nil
+	}
+	if compareNames || !complete {
+		header, err := InferSchema(data[:n], InferenceOptions{Lex: s.lex, Header: true, Final: true, rawHeaderNames: s.binding.strictSchema}, s.scope, s.bm)
+		if err != nil {
+			return 0, false, err
+		}
+		if compareNames {
+			want := s.binding.schema.Fields
+			if len(header.Fields) != len(want) {
+				return 0, false, fmt.Errorf("csv: header has %d columns, want %d", len(header.Fields), len(want))
+			}
+			for i, field := range header.Fields {
+				if field.Name != want[i].Name {
+					return 0, false, fmt.Errorf("csv: header column %d is %q, want %q", i+1, field.Name, want[i].Name)
+				}
+			}
+		}
+	}
+	return n, true, nil
+}
+
+func (s *Source) validateParallelHeader(ctx context.Context, file fileset.FileSnapshot) error {
+	length := min(file.Size, s.serialRangeBytes)
+	for {
+		result, err := s.read(ctx, file, 0, length)
+		if err != nil {
+			return err
+		}
+		data, _ := trimCSVUTF8BOM(result.Buffer.Bytes())
+		_, complete, err := s.checkHeader(data, length == file.Size, true)
+		result.Buffer.Release()
+		if err != nil || complete {
+			return err
+		}
+		length = growSerialWindow(length, file.Size)
+	}
+}
+
 // readWindow reuses the unconsumed bytes of a managed sequential window.
 // Partial records are re-read from their start; growth still reserves first.
 func (s *Source) readWindow(ctx context.Context, job rangeJob, length int64) (vfs.RangeResult, error) {
@@ -455,6 +529,7 @@ func (s *Source) Close() error {
 	s.mu.Lock()
 	s.closed = true
 	s.jobs = nil
+	s.remainders = nil
 	s.mu.Unlock()
 	s.releaseInputWindow()
 	return nil

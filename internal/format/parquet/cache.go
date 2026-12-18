@@ -54,8 +54,8 @@ type MetadataCache struct {
 	evictions  uint64
 }
 
-// NewQueryMetadataCache keeps encrypted, HTTP, and materialized footers within
-// the query while sharing plaintext footers for other physical objects.
+// NewQueryMetadataCache keeps encrypted, HTTP, local-file and materialized
+// footers within the query while sharing other versioned plaintext footers.
 func NewQueryMetadataCache(shared *MetadataCache, readKeys ReadKeyResolver) *MetadataCache {
 	local, _ := NewMetadataCache(shared.maxEntries)
 	local.shared, local.queryLocal, local.readKeys = shared, true, readKeys
@@ -66,14 +66,21 @@ func (c *MetadataCache) route(src FooterSource) *MetadataCache {
 	if c == nil {
 		return nil
 	}
-	if c.shared != nil && !src.URI.IsHTTP() && src.Identity.SnapshotID == "" {
+	if c.shared != nil && !queryLocalFooter(src) {
 		return c.shared
 	}
 	return c
 }
 
+// A local token derived from size and mtime can be inherited by an equal-size
+// replacement. It does not prove file identity across statements, even though
+// it is sufficient for ordinary range checks and publication bookkeeping.
+func queryLocalFooter(src FooterSource) bool {
+	return src.URI.IsHTTP() || src.URI.Scheme == "file" || src.Identity.SnapshotID != ""
+}
+
 func (c *MetadataCache) key(src FooterSource) (metadataCacheKey, bool) {
-	if (src.URI.IsHTTP() || src.Identity.SnapshotID != "") && !c.queryLocal {
+	if queryLocalFooter(src) && !c.queryLocal {
 		return metadataCacheKey{}, false
 	}
 	return metadataKey(src)

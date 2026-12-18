@@ -74,7 +74,13 @@ func foldStaticTableArguments(call *ast.CallExpr) error {
 		call.Function.Parts[0].Name = name
 	}
 	if jsonReader {
-		for key:=range opts { if key!="compression" { return fmt.Errorf("%s: unsupported option %s",name,key) } }
+		for key := range opts {
+			switch key {
+			case "compression", "columns", "strict_schema":
+			default:
+				return fmt.Errorf("%s: unsupported option %s", name, key)
+			}
+		}
 		if len(opts)==0 {call.Args=[]ast.Expr{first};return nil}
 		token:=tablefunc.Encode(first.Value,opts)
 		call.Args=[]ast.Expr{&ast.LiteralExpr{Span:call.Span,Kind:ast.LiteralString,Value:token}}
@@ -90,7 +96,7 @@ func foldStaticTableArguments(call *ast.CallExpr) error {
 }
 
 // parseTableArgument accepts columns={'name':'TYPE'} without introducing
-// general struct expressions into scalar SQL. Both forms use the CSV schema parser.
+// general struct expressions into scalar SQL. Both forms use the table-reader schema parser.
 func (p *Parser) parseTableArgument() (ast.Expr, error) {
 	if p.pos+2 >= len(p.tokens) || p.peek().Kind != lexer.Identifier || !strings.EqualFold(p.peek().Text, "columns") || p.tokens[p.pos+1].Kind != lexer.Eq || p.tokens[p.pos+2].Kind != lexer.LBrace {
 		return p.parseExpr(0)

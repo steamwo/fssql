@@ -17,7 +17,10 @@ import (
 	"github.com/steamwo/fssql/internal/storage/vfs"
 )
 
-const bufferBytes = 64 << 10
+const (
+	bufferBytes                   = 64 << 10
+	compressedRangeReadAheadBytes = 256 << 10
+)
 
 var nextResolver atomic.Uint64
 
@@ -196,6 +199,12 @@ func (r *Resolver) build(ctx context.Context, u vfs.URI, spec vfs.ObjectViewSpec
 	size := source.Info.Size
 	if p.decoded {
 		size = -1
+		// Do not prefetch during the plain magic probe or decoder setup.
+		// Gzip reserves its workspace up front; zstd may still need to
+		// allocate a larger managed window during materialization.
+		if stream, ok := input.(*rangeStream); ok && !p.hasZstd {
+			stream.enableReadAhead()
+		}
 	}
 	file, logicalIdentity, err := r.materializeInput(ctx, p, size)
 	if err != nil {
@@ -420,29 +429,90 @@ type rangeStream struct {
 	offset, size int64
 	scope        *memory.Scope
 	buffers      *memory.BufferManager
+
+	mu        sync.Mutex // Close may arrive from cancellation while Read is unwinding.
+	closed    bool
+	readAhead bool
+	window    *memory.Buffer
+	windowPos int
+}
+
+func (r *rangeStream) enableReadAhead() {
+	r.mu.Lock()
+	r.readAhead = true
+	r.mu.Unlock()
 }
 
 func (r *rangeStream) Read(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if err := r.ctx.Err(); err != nil {
 		return 0, err
+	}
+	if r.closed {
+		return 0, io.ErrClosedPipe
+	}
+	if r.window != nil {
+		return r.drainWindow(p), nil
 	}
 	if r.offset == r.size {
 		return 0, io.EOF
 	}
-	length := min(int64(len(p)), int64(bufferBytes), r.size-r.offset)
-	result, err := r.driver.ReadRange(r.ctx, vfs.RangeRequest{URI: r.uri, Offset: r.offset, Length: length, Expected: &r.identity, Tag: memory.TagReadAhead}, r.scope, r.buffers)
+	remaining := r.size - r.offset
+	requested := min(int64(len(p)), int64(bufferBytes), remaining)
+	length := requested
+	if r.readAhead {
+		length = min(int64(compressedRangeReadAheadBytes), remaining)
+	}
+	fetch := func(n int64) (vfs.RangeResult, error) {
+		return r.driver.ReadRange(r.ctx, vfs.RangeRequest{URI: r.uri, Offset: r.offset, Length: n, Expected: &r.identity, Tag: memory.TagReadAhead}, r.scope, r.buffers)
+	}
+	result, err := fetch(length)
+	if errors.Is(err, memory.ErrLimitExceeded) && length > requested {
+		// Read-ahead is optional. Preserve the previous small exact-range
+		// behavior if counters cannot admit the extra bytes. Other errors
+		// (including object identity changes) must not be retried here.
+		r.readAhead = false
+		length = requested
+		result, err = fetch(length)
+	}
 	if err != nil {
 		return 0, err
 	}
-	defer result.Buffer.Release()
-	if int64(result.Buffer.Len()) != length {
+	if result.Buffer == nil || int64(result.Buffer.Len()) != length {
+		if result.Buffer != nil {
+			result.Buffer.Release()
+		}
 		return 0, vfs.ErrShortRead
 	}
-	n := copy(p, result.Buffer.Bytes())
-	r.offset += int64(n)
-	return n, nil
+	r.offset += length
+	r.window, r.windowPos = result.Buffer, 0
+	return r.drainWindow(p), nil
 }
-func (*rangeStream) Close() error { return nil }
+
+func (r *rangeStream) drainWindow(p []byte) int {
+	n := copy(p, r.window.Bytes()[r.windowPos:])
+	r.windowPos += n
+	if r.windowPos == r.window.Len() {
+		r.resetWindow()
+	}
+	return n
+}
+
+func (r *rangeStream) resetWindow() {
+	if r.window != nil {
+		r.window.Release()
+	}
+	r.window, r.windowPos = nil, 0
+}
+
+func (r *rangeStream) Close() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.closed = true
+	r.resetWindow()
+	return nil
+}

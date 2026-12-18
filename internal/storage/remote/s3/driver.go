@@ -156,6 +156,7 @@ func (d *Driver) List(ctx context.Context, base vfs.URI, opts vfs.ListOptions) (
 	}
 	q := u.Query()
 	q.Set("list-type", "2")
+	q.Set("encoding-type", "url")
 	q.Set("max-keys", strconv.Itoa(maxKeys))
 	if opts.Prefix != "" {
 		q.Set("prefix", opts.Prefix)
@@ -179,7 +180,14 @@ func (d *Driver) List(ctx context.Context, base vfs.URI, opts vfs.ListOptions) (
 	page := vfs.ListPage{NextContinuationToken: result.NextContinuationToken, Truncated: result.IsTruncated}
 	page.Entries = make([]vfs.ListEntry, 0, len(result.Contents))
 	for _, obj := range result.Contents {
-		uri, err := vfs.ParseURI("s3://" + base.Host + "/" + obj.Key)
+		key := obj.Key
+		if result.EncodingType == "url" {
+			key, err = url.PathUnescape(key)
+			if err != nil {
+				return vfs.ListPage{}, fmt.Errorf("s3: invalid encoded object key in ListObjectsV2")
+			}
+		}
+		uri, err := vfs.S3ObjectURI(base.Host, key)
 		if err != nil {
 			return vfs.ListPage{}, err
 		}
@@ -327,6 +335,9 @@ func (d *Driver) objectURL(uri vfs.URI, versionID string) (*url.URL, error) {
 		base.Path = "/" + uri.ObjectKey()
 		u = &base
 	}
+	// S3's signed path encodes reserved bytes, but does not normalize or
+	// encode key-delimiting slashes. Use the same exact path on the wire.
+	u.RawPath = strings.ReplaceAll(awsEncode(u.Path), "%2F", "/")
 	if versionID != "" {
 		q := u.Query()
 		q.Set("versionId", versionID)
@@ -434,6 +445,7 @@ func quoteETag(s string) string {
 }
 
 type listBucketResult struct {
+	EncodingType          string   `xml:"EncodingType"`
 	XMLName               xml.Name `xml:"ListBucketResult"`
 	IsTruncated           bool     `xml:"IsTruncated"`
 	NextContinuationToken string   `xml:"NextContinuationToken"`

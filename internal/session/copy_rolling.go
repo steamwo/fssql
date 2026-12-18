@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"path"
 	"strings"
 
 	"github.com/steamwo/fssql/internal/core/vector"
@@ -48,9 +47,7 @@ func (e *ExportCopyExecutor) runRolling(q *query.Context, prepared *PreparedSQLQ
 	if err != nil || root.HasGlob() {
 		return out, errors.New("session: rolling COPY destination must be one VFS directory or prefix")
 	}
-	finalURI := root
-	finalURI.Path = path.Join(root.Path, "manifest.json")
-	finalURI.Raw = finalURI.String()
+	finalURI := root.JoinRelativePath("manifest.json")
 	driver, caps, err := e.config.Registry.AtomicPublishDriverFor(q.Context(), finalURI)
 	if err != nil {
 		return out, err
@@ -125,9 +122,7 @@ func (e *ExportCopyExecutor) runRolling(q *query.Context, prepared *PreparedSQLQ
 	}
 	out = CopyExportResult{JobID: string(job), Rows: sink.rows, Schema: append([]exportpkg.Column(nil), config.Schema...), ManifestURI: finalURI.String()}
 	for _, file := range manifest.FileStates {
-		uri := root
-		uri.Path = path.Join(root.Path, file.Path)
-		uri.Raw = uri.String()
+		uri := root.JoinRelativePath(file.Path)
 		out.Files = append(out.Files, CopyExportFile{URI: uri.String(), Rows: file.Rows, Bytes: file.Size, Checksum: file.Checksum})
 		out.Bytes += file.Size
 	}

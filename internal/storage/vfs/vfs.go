@@ -33,9 +33,15 @@ type URI struct {
 	// ViewID routes reads within one query; ViewKey identifies its representation.
 	ViewID  string
 	ViewKey string
+	// S3 object keys do not normalize as filesystem paths. Only a user
+	// address with unescaped metacharacters has an S3 glob pattern.
+	s3RawGlob, s3Glob, s3Prefix string
 }
 
 func ParseURI(raw string) (URI, error) {
+	if scheme, rest, ok := strings.Cut(raw, "://"); ok && strings.EqualFold(scheme, "s3") {
+		return parseS3URI(rest)
+	}
 	u, err := url.Parse(raw)
 	if err != nil {
 		// url.Parse errors may contain the complete signed URL.
@@ -53,10 +59,10 @@ func ParseURI(raw string) (URI, error) {
 		c.Raw = c.String()
 		return c, nil
 	}
-	host := u.Host
 	if scheme == "s3" {
-		host = strings.ToLower(host)
+		return URI{}, errors.New("vfs: S3 URI requires s3://bucket/key")
 	}
+	host := u.Host
 	clean := path.Clean("/" + strings.TrimPrefix(u.EscapedPath(), "/"))
 	if clean == "/." {
 		clean = "/"
@@ -71,6 +77,9 @@ func ParseURI(raw string) (URI, error) {
 }
 
 func (u URI) String() string {
+	if u.s3Glob != "" {
+		return "s3://" + u.Host + "/" + u.s3RawGlob
+	}
 	if u.IsHTTP() {
 		display := u.url()
 		parts := strings.Split(u.RawQuery, "&")
@@ -96,7 +105,11 @@ func (u URI) url() *url.URL {
 	if p == "" && !u.IsHTTP() {
 		p = "/"
 	}
-	return &url.URL{Scheme: strings.ToLower(u.Scheme), Host: u.Host, Path: p, RawPath: u.RawPath, RawQuery: u.RawQuery, ForceQuery: u.ForceQuery}
+	address := &url.URL{Scheme: strings.ToLower(u.Scheme), Host: u.Host, Path: p, RawPath: u.RawPath, RawQuery: u.RawQuery, ForceQuery: u.ForceQuery}
+	if address.Scheme == "s3" {
+		address.RawPath = s3EscapeGlob.Replace(address.EscapedPath())
+	}
+	return address
 }
 
 // RequestURL is the lossless transport address. Never use it for diagnostics.
@@ -118,6 +131,9 @@ func (u URI) ReadKey() string {
 	return u.IdentityKey()
 }
 func (u URI) HasGlob() bool {
+	if u.Scheme == "s3" {
+		return u.s3Glob != ""
+	}
 	if u.IsHTTP() {
 		return strings.ContainsAny(u.url().EscapedPath(), "*[")
 	}
@@ -125,6 +141,21 @@ func (u URI) HasGlob() bool {
 }
 
 func (u URI) ObjectKey() string { return strings.TrimPrefix(u.Path, "/") }
+
+// JoinRelativePath appends a decoded relative name to a literal directory or
+// prefix. S3 slashes are bytes in the key, not filesystem separators to clean.
+func (u URI) JoinRelativePath(relative string) URI {
+	if u.Scheme == "s3" {
+		if !strings.HasSuffix(u.Path, "/") {
+			u.Path += "/"
+		}
+		u.Path += relative
+	} else {
+		u.Path = path.Join(u.Path, relative)
+	}
+	u.Raw = u.String()
+	return u
+}
 
 type ObjectIdentity struct {
 	ETag       string

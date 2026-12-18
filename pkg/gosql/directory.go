@@ -31,6 +31,7 @@ type directoryTableOptions struct {
 	Header           *bool   `json:"header"`
 	Columns          *string `json:"columns"`
 	ValidateSchema   bool    `json:"validate_schema"`
+	StrictSchema     bool    `json:"strict_schema"`
 	PartitionColumns *string `json:"partition_columns"`
 }
 
@@ -44,6 +45,9 @@ func (opts *directoryTableOptions) source(uri string) string {
 	}
 	if opts.Columns != nil {
 		values["columns"] = *opts.Columns
+	}
+	if opts.StrictSchema {
+		values["strict_schema"] = "true"
 	}
 	if opts.PartitionColumns != nil {
 		values["partition_columns"] = *opts.PartitionColumns
@@ -152,6 +156,14 @@ func loadDirectoryCatalog(filename string) (directoryCatalog, error) {
 			}
 			if table.Options.ValidateSchema && (table.Options.Columns == nil || strings.TrimSpace(*table.Options.Columns) == "") {
 				return catalog, fmt.Errorf("gosql: directory table %q option validate_schema requires explicit text columns", table.Name)
+			}
+			if table.Options.StrictSchema {
+				if table.Format == "parquet" || table.Options.Columns == nil || strings.TrimSpace(*table.Options.Columns) == "" {
+					return catalog, fmt.Errorf("gosql: directory table %q option strict_schema requires explicit text columns", table.Name)
+				}
+				if table.Format == "csv" && (table.Options.Header == nil || !*table.Options.Header) {
+					return catalog, fmt.Errorf("gosql: directory table %q option strict_schema requires header=true for CSV", table.Name)
+				}
 			}
 			if table.Options.PartitionColumns != nil && table.Format != "parquet" {
 				return catalog, fmt.Errorf("gosql: directory table %q option partition_columns requires format parquet", table.Name)

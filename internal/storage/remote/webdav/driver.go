@@ -7,9 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"path"
-	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/steamwo/fssql/internal/core/memory"
@@ -211,20 +208,41 @@ func (d *Driver) Stat(ctx context.Context, uri vfs.URI) (vfs.ObjectInfo, error) 
 }
 
 // List 使用 Depth:1 PROPFIND，解析前先对 response bytes 设置硬上限。
-func (d *Driver) List(ctx context.Context, uri vfs.URI, opts vfs.ListOptions) (vfs.ListPage, error) {
-	request, err := d.newRequest(ctx, "PROPFIND", uri, strings.NewReader(propfindBody))
+func (d *Driver) List(ctx context.Context, base vfs.URI, opts vfs.ListOptions) (vfs.ListPage, error) {
+	entries, err := d.directoryEntries(ctx, base, opts.Prefix)
 	if err != nil {
 		return vfs.ListPage{}, err
+	}
+	return remote.PageDirectoryEntries(entries, opts)
+}
+
+func (d *Driver) WalkList(ctx context.Context, base vfs.URI, prefix string, visit func(vfs.ListEntry) error) error {
+	entries, err := d.directoryEntries(ctx, base, prefix)
+	if err != nil {
+		return err
+	}
+	return remote.WalkDirectoryEntries(ctx, entries, visit)
+}
+
+func (d *Driver) directoryEntries(ctx context.Context, base vfs.URI, prefix string) ([]vfs.ListEntry, error) {
+	dir, namePrefix := remote.ListDirectoryPrefix(base, prefix)
+	// Collection URLs may require a trailing separator for PROPFIND.
+	if dir.Path != "/" {
+		dir.Path += "/"
+	}
+	request, err := d.newRequest(ctx, "PROPFIND", dir, strings.NewReader(propfindBody))
+	if err != nil {
+		return nil, err
 	}
 	request.Header.Set("Depth", "1")
 	request.Header.Set("Content-Type", "application/xml; charset=utf-8")
 	response, err := d.do(request)
 	if err != nil {
-		return vfs.ListPage{}, err
+		return nil, err
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusMultiStatus {
-		return vfs.ListPage{}, statusError("PROPFIND", response.StatusCode)
+		return nil, statusError("PROPFIND", response.StatusCode)
 	}
 	limit := d.MaxListBytes
 	if limit <= 0 {
@@ -232,54 +250,21 @@ func (d *Driver) List(ctx context.Context, uri vfs.URI, opts vfs.ListOptions) (v
 	}
 	body, err := readBounded(response.Body, limit)
 	if err != nil {
-		return vfs.ListPage{}, err
+		return nil, err
 	}
-	entries, err := d.parseList(uri, body)
+	entries, err := d.parseList(dir, body)
 	if err != nil {
-		return vfs.ListPage{}, err
+		return nil, err
 	}
 	maxEntries := d.MaxListEntries
 	if maxEntries <= 0 {
 		maxEntries = defaultMaxListEntries
 	}
 	if len(entries) > maxEntries {
-		return vfs.ListPage{}, ErrListLimit
+		return nil, ErrListLimit
 	}
-	sort.Slice(entries, func(i, j int) bool { return entries[i].URI.Path < entries[j].URI.Path })
-
-	start := 0
-	if opts.ContinuationToken != "" {
-		value, parseErr := strconv.Atoi(opts.ContinuationToken)
-		if parseErr != nil || value < 0 || value > len(entries) {
-			return vfs.ListPage{}, fmt.Errorf("webdav: invalid continuation token %q", opts.ContinuationToken)
-		}
-		start = value
-	}
-	maxKeys := opts.MaxKeys
-	if maxKeys <= 0 {
-		maxKeys = 1000
-	}
-	prefix := strings.TrimPrefix(opts.Prefix, "/")
-	page := vfs.ListPage{}
-	index := start
-	for ; index < len(entries) && len(page.Entries) < maxKeys; index++ {
-		entry := entries[index]
-		relative := strings.TrimPrefix(strings.TrimPrefix(entry.URI.Path, path.Clean(uri.Path)), "/")
-		if prefix != "" && !strings.HasPrefix(relative, prefix) {
-			continue
-		}
-		page.Entries = append(page.Entries, entry)
-	}
-	for ; index < len(entries); index++ {
-		entry := entries[index]
-		relative := strings.TrimPrefix(strings.TrimPrefix(entry.URI.Path, path.Clean(uri.Path)), "/")
-		if prefix == "" || strings.HasPrefix(relative, prefix) {
-			page.Truncated = true
-			page.NextContinuationToken = strconv.Itoa(index)
-			break
-		}
-	}
-	return page, nil
+	entries = remote.FilterDirectoryEntries(entries, dir, namePrefix)
+	return entries, nil
 }
 
 // ReadRange 只接受 HTTP 206 exact range；200 whole-object response 立即失败，禁止 silent fallback。

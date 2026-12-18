@@ -142,7 +142,7 @@ func (d *Driver) parseList(base vfs.URI, body []byte) ([]vfs.ListEntry, error) {
 			return nil, fmt.Errorf("%w: invalid href path %q", ErrProtocol, response.Href)
 		}
 		resourcePath := path.Clean("/" + strings.TrimPrefix(decodedPath, "/"))
-		if resourcePath == basePath {
+		if resourcePath == basePath || prop.ResourceType.Collection != nil {
 			continue
 		}
 		identity := vfs.ObjectIdentity{ETag: strings.TrimSpace(prop.ETag)}

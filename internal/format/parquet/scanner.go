@@ -133,6 +133,12 @@ func schemaNodeForPath(tree *SchemaTree, name string) *SchemaNode {
 	}
 	want := strings.TrimSpace(name)
 	if tree.Root != nil {
+		// SQL names a top-level field literally, even when it contains a dot.
+		for _, child := range tree.Root.Children {
+			if child.Name == name {
+				return child
+			}
+		}
 		parts := strings.Split(want, ".")
 		node := tree.Root
 		found := true
@@ -250,13 +256,7 @@ func leafForPath(tree *SchemaTree, path []string) *SchemaNode {
 	if tree == nil {
 		return nil
 	}
-	want := strings.Join(path, ".")
-	for _, leaf := range tree.Leaves {
-		if strings.Join(leaf.Path, ".") == want {
-			return leaf
-		}
-	}
-	return nil
+	return tree.Find(path...)
 }
 
 func (s *RowGroupScanner) Projection() ProjectionPlan { return s.plan }

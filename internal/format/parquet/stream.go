@@ -233,28 +233,10 @@ func (s *valueStream) NextInto(dst *vector.Vector, row int) error {
 		}
 		v := int64(raw)
 		if dst.Type.ID == coretypes.TimestampType && s.leaf != nil {
-			e := s.leaf.Element
-			if e.Logical != nil && e.Logical.Kind == LogicalTimestamp && e.Logical.Timestamp != nil {
-				sourceUnit := e.Logical.Timestamp.Unit
-				switch {
-				case sourceUnit == UnitMillis && dst.Type.Timestamp.Unit == coretypes.TimestampMicros:
-					var err error
-					v, err = checkedMul1000(v)
-					if err != nil {
-						return err
-					}
-				case sourceUnit == UnitNanos && dst.Type.Timestamp.Unit == coretypes.TimestampNanos:
-					// Preserve nanoseconds exactly; no implicit /1000 conversion.
-				case sourceUnit == UnitMicros && dst.Type.Timestamp.Unit == coretypes.TimestampMicros:
-				default:
-					return errors.New("parquet: timestamp source/destination unit mismatch")
-				}
-			} else if e.Converted != nil && *e.Converted == ConvertedTimestampMillis {
-				var err error
-				v, err = checkedMul1000(v)
-				if err != nil {
-					return err
-				}
+			var err error
+			v, err = normalizeParquetTimestamp(v, s.leaf.Element, dst.Type.Timestamp.Unit)
+			if err != nil {
+				return err
 			}
 		}
 		dst.SetInt64(row, v)
@@ -458,6 +440,27 @@ func decodeDecimal64BigEndian(src []byte, typ coretypes.LogicalType) (int64, err
 	value := int64(raw)
 	if !decimalFitsPrecision(coretypes.Int128FromInt64(value), typ.Decimal.Width) {
 		return 0, fmt.Errorf("parquet: decimal value exceeds declared precision %d", typ.Decimal.Width)
+	}
+	return value, nil
+}
+
+// normalizeParquetTimestamp converts INT64 data and statistics using the same
+// source annotation. In particular, logical millisecond columns bind as micros.
+func normalizeParquetTimestamp(value int64, e SchemaElement, dst coretypes.TimestampUnit) (int64, error) {
+	if e.Logical != nil && e.Logical.Kind == LogicalTimestamp && e.Logical.Timestamp != nil {
+		switch {
+		case e.Logical.Timestamp.Unit == UnitMillis && dst == coretypes.TimestampMicros:
+			return checkedMul1000(value)
+		case e.Logical.Timestamp.Unit == UnitMicros && dst == coretypes.TimestampMicros:
+			return value, nil
+		case e.Logical.Timestamp.Unit == UnitNanos && dst == coretypes.TimestampNanos:
+			return value, nil
+		default:
+			return 0, errors.New("parquet: timestamp source/destination unit mismatch")
+		}
+	}
+	if e.Converted != nil && *e.Converted == ConvertedTimestampMillis {
+		return checkedMul1000(value)
 	}
 	return value, nil
 }

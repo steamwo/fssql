@@ -26,7 +26,7 @@ func (c *PublishCoordinator) recoverV1(ctx context.Context, m *Manifest) (Export
 	if err != nil || u.IsHTTP() {
 		return ExportRecoveryResult{}, jobError(m, ErrExportNotRecoverable)
 	}
-	u.Path = path.Join(u.Path, f.Path)
+	u = u.JoinRelativePath(f.Path)
 	d, err := c.Registry.DriverFor(u)
 	if err != nil {
 		return ExportRecoveryResult{}, jobError(m, err)

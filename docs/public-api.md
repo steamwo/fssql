@@ -107,13 +107,13 @@ Put `fssql.json` at the root of a local directory to declare multiple external t
 
 Use `/` in relative patterns on all platforms. `**` matches nested directories. The directory handle reserves the root's `fssql.json` for the catalog and excludes it from file reads and matches. The root sets up local access, so leave `Config.LocalFiles` unset.
 
-CSV, JSON, and NDJSON infer their schema from the first matching file by default. Set `options.columns` to a comma-separated list of `name TYPE` definitions to keep a stable schema across queries and new files. CSV maps columns by position and supports the same scalar types as `read_csv`. JSON and NDJSON map columns by field name and support `BOOLEAN`, `INTEGER`, `BIGINT`, `FLOAT`, `DOUBLE`, and `VARCHAR` in explicit schemas.
+CSV infers from the first nonempty matching file. JSON and NDJSON infer from a bounded sample of matching files, described below. Set `options.columns` to a comma-separated list of `name TYPE` definitions to keep a stable schema across queries and new files. CSV maps columns by position and supports the same scalar types as `read_csv`. JSON and NDJSON map columns by field name and support `BOOLEAN`, `INTEGER`, `BIGINT`, `FLOAT`, `DOUBLE`, and `VARCHAR` in explicit schemas.
 
-For CSV, set `options.header` to `true` to treat the first row of each file as a header. With no explicit column definitions, the first file supplies the names. The default is `false`, which reads the first row as data and names inferred columns `column0`, `column1`, and so on.
+For CSV, set `options.header` to `true` to treat the first row of each file as a header. With no explicit column definitions, the first nonempty file supplies the names and other nonempty files must match their normalized order. The default is `false`, which reads the first row as data and names inferred columns `column0`, `column1`, and so on.
 
-For production text tables, declare `options.columns` to keep the schema stable as files arrive. Set `options.validate_schema` to `true` with explicit columns to decode all matched files and declared columns before `OpenDirectorySQLDB` returns. Validation uses the normal query resource limits and reader semantics, including CSV column positions and nullable JSON fields. It adds a full scan at open time. Reopen the directory to revalidate a later file set.
+For production text tables, declare `options.columns` to keep the schema stable as files arrive. Set `options.validate_schema` to `true` with explicit columns to decode all matched files and declared columns before `OpenDirectorySQLDB` returns. Validation uses the normal query resource limits and reader semantics. To enforce exact CSV headers or reject missing and extra JSON keys, also set `options.strict_schema` to `true` (see below). `validate_schema` adds a full scan at open time; `strict_schema` by itself validates records as queries scan them. Reopen the directory to revalidate a later file set.
 
-For Parquet tables, set `options.partition_columns` to a comma-separated list such as `year BIGINT, region VARCHAR`. The reader appends these columns using `key=value` directory names. Missing keys return NULL and invalid BIGINT values fail binding. Partition columns must have distinct names from file columns. Simple equality and NULL filters can skip files during scanning. The binder reads the first matching Parquet footer to determine the file schema.
+For Parquet tables, set `options.partition_columns` to a comma-separated list such as `year BIGINT, region VARCHAR`. The reader appends these columns using `key=value` directory names. Missing keys return NULL and invalid BIGINT values fail binding. Partition columns must have distinct names from file columns. Simple equality and NULL filters can skip files during scanning. The binder reads the first matching Parquet footer to determine the file schema. Local Parquet footers are reused only within a query, so a later query reads new metadata even if a replacement has the same size and modification time. Do not replace files during an active query. Floating-point row groups with possible NaN values are not filtered out using finite MIN/MAX statistics alone.
 
 ```go
 db, err := gosql.OpenDirectorySQLDB(ctx, "sales", gosql.Config{})
@@ -225,6 +225,38 @@ Reading starts with `GET Range: bytes=0-0`, without requiring HEAD. A valid iden
 
 Materialized logical views have content SHA-256 SnapshotIDs, query-local sharing and cleanup on cancellation, bind/runtime failure and early Rows.Close. HTTP footers never enter the shared cross-query Parquet cache. Diagnostics redact query values; different signed URLs retain separate identities. HTTP `Content-Encoding` supports identity and gzip; br, unknown or stacked transport encodings fail explicitly. Go's automatic decompression remains disabled.
 
+### S3 object names and globs
+
+S3 uses the exact object key: repeated slashes are not collapsed. Unescaped `*`, `?`, and `[` are glob syntax in source keys. To address those characters literally, use `%2A`, `%3F`, and `%5B`; encode literal `#` as `%23` and literal `%` as `%25`. For example, `s3://bucket/data//part%3F.csv` reads or writes the exact key `data//part?.csv`, while `s3://bucket/data//part?.csv` is a source pattern. Matched keys retain their original spelling, and a listing that repeats an exact key fails rather than counting it twice.
+
+### Directory-backed remote globs
+
+FTP/FTPS, SFTP and WebDAV/WebDAVS list a fixed directory once per file-set plan. Filename wildcards such as `data/2026/part-*.csv` are supported; wildcards in directory components (including recursive `**`) are not supported for these protocols. Use separate queries per fixed directory, or a recursive glob on local storage or S3. HTTP/HTTPS still do not support globbing.
+
+### CSV globs with headers
+
+When header names are inferred (`header=true` without explicit `columns`), each file's normalized header must match the bound column names and order. Different orders are rejected, not silently read by position. Explicit `columns` keep positional binding and may intentionally rename header fields.
+
+### JSON and NDJSON schema sampling
+
+Automatic inference samples up to four files that contribute records in deterministic file order (at most eight nonzero files examined). Multi-file inference uses an 8 MiB total sample budget by default, including retries, and merges observed fields in sample order. Empty shards do not contribute rows. `InspectSource` reports which confidence applies and how many files contributed; this is not full schema validation. Fields outside the sample may not appear. Use explicit `columns` for a fixed schema.
+
+Inferred JSON/NDJSON keeps signed 64-bit integers exact. If observed integral values cannot all be represented in the inferred numeric type, fssql uses `VARCHAR` with the original numeric spelling rather than rounding different integers to the same value. A sampled number outside the `DOUBLE` range (for example, `1e309`) also falls back to `VARCHAR` and keeps its original spelling. If a value outside the range or an integral value that would lose precision was not sampled, the query reports an error when it reads that inferred `DOUBLE` column. Fractional `FLOAT` and `DOUBLE` values still use ordinary floating-point rounding. An explicitly declared approximate type still rejects overflow instead of changing type; strict schema also rejects integer rounding.
+
+### Strict text schema
+
+`strict_schema=true` is opt-in and requires explicit `columns`. It validates all declared values in scanned records, including columns not projected by the query and queries using `COUNT(*)`. It is not a preflight scan; a query with `LIMIT` may not reach later records. To validate an entire directory at open time, use `options.strict_schema` and `options.validate_schema` together.
+
+- CSV also requires `header=true`. Each nonempty file's decoded header must match the declared names and order exactly; duplicate names are not normalized in strict mode. Empty files contribute no rows.
+- JSON/NDJSON require every declared field and reject extra fields. JSON field order does not matter. An explicit `null` is allowed and does not count as a missing field. `VARCHAR` accepts JSON strings (not implicit number or object conversions); integral values that would be rounded by a declared `FLOAT`/`DOUBLE` are rejected.
+
+```sql
+SELECT * FROM read_csv('file:///data/prices/*.csv',
+    header=true, columns={'sku':'VARCHAR', 'amount':'DECIMAL(12,2)'}, strict_schema=true);
+SELECT * FROM read_ndjson('file:///data/events/*.ndjson',
+    columns={'id':'BIGINT', 'name':'VARCHAR'}, strict_schema=true);
+```
+
 ### Compressed text sources
 
 `read_csv`, `read_json`, `read_ndjson`, `read_csv_auto` and `read_json_auto` accept `compression='auto'|'none'|'gzip'|'zstd'`. The default is `auto`; options may also be bound as `database/sql` value parameters. `read_json_auto(..., format='newline_delimited', compression='gzip')` retains its existing NDJSON alias behavior.
@@ -239,7 +271,7 @@ File compression uses content magic, independently of suffix, Content-Type or pr
 
 The resolver first decodes HTTP Content-Encoding, then sniffs and decodes optional file compression, then writes **one** logical temporary object. HTTP gzip plus a gzip or zstd file therefore does not create an intermediate temporary file. The SnapshotID hashes the final logical bytes; the physical ETag/version remains separate. Compressed Content-Length does not become logical Size or the decoded quota reservation. `TempLimitBytes` applies to actual decoded bytes, including decompression expansion; quota exhaustion stops input and removes incomplete files.
 
-Decoder workspaces are reserved against `MemoryLimitBytes` before allocation: gzip reserves 1 MiB per decoding layer; zstd reserves a 1 MiB base plus its bounded window (up to 8 MiB), including transient window growth. A 4-byte managed magic prefix and managed copy/range buffers are separately charged. Unknown lengths, streaming reads, cancellation, bind/runtime failure and early close share query resource cleanup. Identical view specifications initialize once per query; `auto`, `none`, `gzip` and `zstd` retain separate identities and read routes. Uncompressed RandomRead objects in auto mode retain remote/local range access after the small magic probe.
+Decoder workspaces are reserved against `MemoryLimitBytes` before allocation: gzip reserves 1 MiB per decoding layer; zstd reserves a 1 MiB base plus its bounded window (up to 8 MiB), including transient window growth. A 4-byte managed magic prefix and managed copy/range buffers are separately charged. Unknown lengths, streaming reads, cancellation, bind/runtime failure and early close share query resource cleanup. Identical view specifications initialize once per query; `auto`, `none`, `gzip` and `zstd` retain separate identities and read routes. Uncompressed RandomRead objects in auto mode retain remote/local range access after the small magic probe. Gzip materialization from a random-access source can reuse up to 256 KiB of managed input for small decoder reads; it falls back to small exact reads on memory admission failure. Zstd keeps its existing input strategy so its decoder can grow its managed window.
 
 `HTTPFallbackRequireRange` still permits file gzip/zstd decoding and temporary materialization when the underlying HTTP object has stable Range support. `compression='none'` does not disable HTTP gzip decoding. Parquet supports HTTP gzip materialization, while whole-file `.parquet.gz`/`.parquet.zst` wrappers remain unsupported; existing Parquet page compression is unchanged.
 

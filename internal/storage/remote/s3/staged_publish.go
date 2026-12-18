@@ -33,7 +33,7 @@ func (d *Driver) PlanPublish(ctx context.Context, u vfs.URI, job string, mode vf
 	if err := ctx.Err(); err != nil {
 		return vfs.PublishIntent{}, err
 	}
-	if u.Scheme != "s3" || u.Host == "" || u.ObjectKey() == "" || len(job) != 32 {
+	if u.Scheme != "s3" || u.Host == "" || u.ObjectKey() == "" || u.HasGlob() || len(job) != 32 {
 		return vfs.PublishIntent{}, vfs.ErrInvalidSealedObject
 	}
 	for _, c := range job {

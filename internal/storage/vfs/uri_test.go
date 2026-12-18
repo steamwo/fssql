@@ -52,8 +52,8 @@ func TestHTTPURIRejectsUnsafeInputWithoutSecrets(t *testing.T) {
 			t.Fatalf("unsafe error: %v", err)
 		}
 	}
-	u, err := ParseURI("s3://BUCKET/a//b/../c")
-	if err != nil || u.String() != "s3://bucket/a/c" {
+	u, err := ParseURI("file:///a//b/../c")
+	if err != nil || u.String() != "file:///a/c" {
 		t.Fatalf("legacy normalization: %v %v", u, err)
 	}
 }
@@ -86,4 +86,25 @@ func FuzzHTTPURI(f *testing.F) {
 			t.Fatal("unredacted display")
 		}
 	})
+}
+
+func TestS3ObjectURIDistinguishesExactKeysAndGlobs(t *testing.T) {
+	for _, key := range []string{"a//b.csv", "a/b.csv", "a/part#1.csv", "a/part?.csv", "a/part*.csv", "a/part[0].csv", "a/part%23.csv", "a/part+1.csv"} {
+		u, err := S3ObjectURI("BUCKET", key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, err := ParseURI(u.String())
+		if err != nil || v.ObjectKey() != key || v.HasGlob() || v.IdentityKey() != u.IdentityKey() {
+			t.Fatalf("round trip of %q: URI=%q, result=%v err=%v", key, u.String(), v, err)
+		}
+	}
+	u, err := ParseURI("s3://BUCKET/a%3Fb//part?.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, f, ok := u.S3Glob()
+	if !ok || p != "a\\?b//part?.csv" || f != "a?b//part" || u.String() != "s3://bucket/a%3Fb//part?.csv" {
+		t.Fatalf("pattern=%q prefix=%q URI=%v", p, f, u)
+	}
 }

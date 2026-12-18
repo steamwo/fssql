@@ -115,6 +115,48 @@ func TestS3CopyFourFormatsAndRecovery(t *testing.T) {
 	}
 }
 
+func TestS3CopyPreservesExactObjectKeyThroughRecovery(t *testing.T) {
+	ctx := context.Background()
+	server := s3test.New()
+	defer server.Close()
+	cfg := s3ExportConfig(t, server)
+	db, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, tc := range []struct{ uri, exact, normalized string }{
+		{"s3://bucket/data//part%231%3F%25.csv", "/bucket/data//part#1?%.csv", "/bucket/data/part#1?%.csv"},
+		{"s3://bucket//part%2A.csv", "/bucket//part*.csv", "/bucket/part*.csv"},
+	} {
+		result, err := db.CopyTo(ctx, "SELECT 7 AS id", tc.uri, CopyOptions{Format: CopyFormatCSV})
+		if err != nil || result.Rows != 1 {
+			t.Fatalf("copy %s: result=%+v err=%v", tc.uri, result, err)
+		}
+		if _, ok := server.Object(tc.exact); !ok {
+			t.Fatalf("missing exact object %s", tc.exact)
+		}
+		if _, ok := server.Object(tc.normalized); ok {
+			t.Fatalf("copy also wrote cleaned path %s", tc.normalized)
+		}
+		chunks := 0
+		if _, err := db.QueryChunks(ctx, "SELECT id FROM read_csv('"+tc.uri+"', header=true)", func(c *Chunk) error {
+			chunks++
+			id, ok, err := c.Int64(0, 0)
+			if err != nil || !ok || id != 7 {
+				return fmt.Errorf("read exact key: id=%d ok=%v err=%v", id, ok, err)
+			}
+			return nil
+		}); err != nil || chunks != 1 {
+			t.Fatalf("read %s chunks=%d err=%v", tc.uri, chunks, err)
+		}
+		r, err := db.RecoverExport(ctx, result.JobID)
+		if err != nil || r.Destination != tc.uri || r.Bytes == 0 {
+			t.Fatalf("recover %s: %+v err=%v", tc.uri, r, err)
+		}
+	}
+}
+
 func TestS3SQLCopyZeroBytesAndFormats(t *testing.T) {
 	for _, format := range []CopyFormat{CopyFormatCSV, CopyFormatJSON, CopyFormatNDJSON, CopyFormatParquet} {
 		t.Run(string(format), func(t *testing.T) {

@@ -37,6 +37,12 @@ func ParseTableFunctionSource(token string) (string, SourceBindOptions, error) {
 				return "", SourceBindOptions{}, err
 			}
 			opts.Inference.Header = flag
+		case "strict_schema":
+			flag, err := parseCSVBoolOption(key, value)
+			if err != nil {
+				return "", SourceBindOptions{}, err
+			}
+			opts.StrictSchema = flag
 		case "auto_detect":
 			flag, err := parseCSVBoolOption(key, value)
 			if err != nil {

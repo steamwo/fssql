@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"path"
 	"sync"
 
 	"github.com/steamwo/fssql/internal/core/memory"
@@ -119,9 +118,7 @@ func (w *RollingParquetWriter) openFile(ctx context.Context) error {
 	if err := w.store.Save(ctx, w.manifest); err != nil {
 		return err
 	}
-	uri := w.root
-	uri.Path = path.Join(uri.Path, filePath)
-	uri.Raw = uri.String()
+	uri := w.root.JoinRelativePath(filePath)
 	writer, err := w.factory.OpenAtomicPublish(ctx, uri, vfs.WriteOptions{IfNoneMatch: true})
 	if err != nil {
 		return err

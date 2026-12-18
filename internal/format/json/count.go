@@ -33,6 +33,7 @@ func NewNDJSONCountSource(ctx context.Context, cfg NDJSONRuntimeSourceConfig) (*
 func (s *NDJSONCountSource) stop() {
 	s.source.mu.Lock()
 	s.source.jobs = nil
+	s.source.remainders = nil
 	s.source.mu.Unlock()
 }
 

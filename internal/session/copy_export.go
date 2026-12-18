@@ -190,9 +190,7 @@ func (e *ExportCopyExecutor) runPrepared(q *query.Context, prepared *PreparedSQL
 	if err != nil {
 		return CopyExportResult{}, err
 	}
-	finalURI := root
-	finalURI.Path = pathpkg.Join(root.Path, filePath)
-	finalURI.Raw = finalURI.String()
+	finalURI := root.JoinRelativePath(filePath)
 	mode := vfs.PublishMode(strings.ToLower(strings.TrimSpace(publishMode)))
 	if mode == "" {
 		mode = vfs.PublishStrict
@@ -311,6 +309,9 @@ func copyDestination(raw string) (vfs.URI, string, error) {
 	u, err := vfs.ParseURI(strings.TrimSpace(raw))
 	if err != nil {
 		return vfs.URI{}, "", fmt.Errorf("session: COPY destination must resolve through VFS: %w", err)
+	}
+	if u.Scheme == "s3" {
+		return u.SplitS3ObjectKey()
 	}
 	filePath := pathpkg.Base(u.Path)
 	if filePath == "" || filePath == "." || filePath == "/" {

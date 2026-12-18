@@ -180,7 +180,7 @@ func TestPageStatisticsPruneBeforeBodyRead(t *testing.T) {
 		data := append(first, second...)
 		cursor, driver, scope := skipTestCursor(t, data, 8192, false, CodecUncompressed)
 		filter := scan.Filter{Column: "x", Op: scan.Equal, Value: scan.Literal{Type: types.LogicalType{ID: types.Integer}, Int64: 1}}
-		scanner := &RowGroupScanner{rowGroup: RowGroup{NumRows: 8192}, batchSize: 1024, readers: []projectedColumnReader{&scalarColumnReader{cursor: cursor}}}
+		scanner := &RowGroupScanner{tree: &SchemaTree{Leaves: []*SchemaNode{cursor.leaf}}, rowGroup: RowGroup{NumRows: 8192}, batchSize: 1024, readers: []projectedColumnReader{&scalarColumnReader{cursor: cursor}}}
 		scanner.initFilters([]scan.Filter{filter}, scope, cursor.bm)
 		rows := 0
 		for {

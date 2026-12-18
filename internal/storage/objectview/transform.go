@@ -22,6 +22,7 @@ type pipeline struct {
 	stop     func() bool
 	cleanups []func() error
 	decoded  bool
+	hasZstd  bool // A zstd decoder may grow its managed window during Read.
 }
 
 func (p *pipeline) Cancel() { _ = p.root.Close() }
@@ -46,6 +47,9 @@ func (r *Resolver) prepareInput(ctx context.Context, input io.ReadCloser, size i
 	}()
 	p.Reader = &physicalStream{ctx: ctx, reader: p.root, size: size}
 	addDecoder := func(kind string) error {
+		if kind == "zstd" {
+			p.hasZstd = true
+		}
 		d, err := compression.NewManagedReader(ctx, kind, p.Reader, r.q.Memory)
 		if err != nil {
 			return err

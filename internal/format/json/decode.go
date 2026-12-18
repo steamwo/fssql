@@ -114,6 +114,7 @@ type typedDecoder struct {
 	fieldIndex            map[string]int
 	fieldIndexReservation *memory.Reservation
 	orderedFields         bool // Exact unescaped key checks can use schema order; mismatches fall back.
+	policy                recordDecodePolicy
 }
 
 func newTypedDecoder(scope *memory.Scope, bm *memory.BufferManager) (*typedDecoder, error) {
@@ -207,7 +208,17 @@ func (d *typedDecoder) findField(raw []byte, fields []types.StructField) (int, e
 	}
 	return -1, nil
 }
+
+type recordDecodePolicy struct {
+	preserveWholeNumbers bool
+	strictSchema         bool
+}
+
 func DecodeRecords(records [][]byte, schema []types.StructField, projection ProjectedPathSet, scope *memory.Scope, bm *memory.BufferManager) (*vector.DataChunk, error) {
+	return decodeRecordsWithPolicy(records, schema, projection, scope, bm, recordDecodePolicy{})
+}
+
+func decodeRecordsWithPolicy(records [][]byte, schema []types.StructField, projection ProjectedPathSet, scope *memory.Scope, bm *memory.BufferManager, policy recordDecodePolicy) (*vector.DataChunk, error) {
 	if scope == nil || bm == nil {
 		return nil, fmt.Errorf("json: managed memory required")
 	}
@@ -216,6 +227,10 @@ func DecodeRecords(records [][]byte, schema []types.StructField, projection Proj
 	}
 	if len(records) > vector.DefaultVectorSize {
 		return nil, fmt.Errorf("json: batch exceeds vector size")
+	}
+	if policy.strictSchema {
+		// Strict validation applies even when SELECT or COUNT(*) does not request a value.
+		projection = ProjectedPathSet{}
 	}
 	plans := make([]*vectorPlan, len(schema))
 	needsCount := false
@@ -236,6 +251,7 @@ func DecodeRecords(records [][]byte, schema []types.StructField, projection Proj
 		return nil, err
 	}
 	defer d.close()
+	d.policy = policy
 	if err := d.indexFields(schema, scope); err != nil {
 		return nil, err
 	}
@@ -482,7 +498,7 @@ func (d *typedDecoder) decodeRecord(rec []byte, row int, schema []types.StructFi
 		return err
 	}
 	if key.Kind == TokenRBrace {
-		return ensureEOF(t)
+		return d.finishRecord(t, seen, schema)
 	}
 	fieldOrdinal := 0
 	for {
@@ -522,6 +538,8 @@ func (d *typedDecoder) decodeRecord(rec []byte, row int, schema []types.StructFi
 			} else if err := SkipValue(t, value); err != nil {
 				return err
 			}
+		} else if d.policy.strictSchema {
+			return fmt.Errorf("json: unexpected field %q", key.Raw)
 		} else if err := SkipValue(t, value); err != nil {
 			return err
 		}
@@ -538,6 +556,17 @@ func (d *typedDecoder) decodeRecord(rec []byte, row int, schema []types.StructFi
 		key, err = t.Next()
 		if err != nil {
 			return err
+		}
+	}
+	return d.finishRecord(t, seen, schema)
+}
+
+func (d *typedDecoder) finishRecord(t *Tokenizer, seen []bool, schema []types.StructField) error {
+	if d.policy.strictSchema {
+		for i, present := range seen {
+			if !present {
+				return fmt.Errorf("json: missing field %q", schema[i].Name)
+			}
 		}
 	}
 	return ensureEOF(t)
@@ -587,6 +616,9 @@ func (d *typedDecoder) decodeValue(t *Tokenizer, first Token, typ types.LogicalT
 		if err != nil || math.IsInf(v, 0) {
 			return fmt.Errorf("invalid FLOAT")
 		}
+		if d.policy.preserveWholeNumbers && math.Abs(v) >= 1<<24 && !jsonWholeNumberPreserved(first.Raw, v) {
+			return fmt.Errorf("whole number cannot be represented exactly as FLOAT; use VARCHAR or an exact integer schema")
+		}
 		dst.SetFloat32(row, float32(v))
 		return nil
 	case types.Double:
@@ -597,9 +629,15 @@ func (d *typedDecoder) decodeValue(t *Tokenizer, first Token, typ types.LogicalT
 		if err != nil || math.IsInf(v, 0) {
 			return fmt.Errorf("invalid DOUBLE")
 		}
+		if d.policy.preserveWholeNumbers && math.Abs(v) >= 1<<53 && !jsonWholeNumberPreserved(first.Raw, v) {
+			return fmt.Errorf("whole number cannot be represented exactly as DOUBLE; use VARCHAR or an exact integer schema")
+		}
 		dst.SetFloat64(row, v)
 		return nil
 	case types.Varchar:
+		if d.policy.strictSchema && first.Kind != TokenString {
+			return fmt.Errorf("expected VARCHAR string")
+		}
 		var raw []byte
 		switch first.Kind {
 		case TokenString:

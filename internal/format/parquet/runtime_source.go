@@ -46,20 +46,20 @@ type runtimeScanTask struct {
 // row-group scanners to perform I/O/decode concurrently. The mutex protects
 // only cursor/task ownership; scanner.Next always runs outside it.
 type RuntimeSource struct {
-	compressedFile *CompressedFile // optional frozen source for page-level COPY
-	mu          sync.Mutex             // mu protects file/row-group cursors, ready tasks, terminal state and Close.
-	files       []fileset.FileSnapshot // files come from the runtime-verified immutable ScanSet.
-	prepareFile runtimePrepareFileFunc // prepareFile remains lazy to avoid Experimental full-file validation.
-	fileIndex   int                    // fileIndex is the next file whose row groups may be claimed.
-	rowGroup    int                    // rowGroup is the next unclaimed row group in prepared.
-	prepared    *runtimePreparedFile   // prepared is metadata for fileIndex.
-	ready       []*runtimeScanTask     // ready contains scanners between batches; ownership is exclusively under mu.
-	inflight    int                    // inflight counts scanners currently executing Next outside mu.
-	active      sync.WaitGroup         // active lets Close wait until all claimed scanners leave Next.
-	notify      chan struct{}          // notify wakes claimers when inflight tasks requeue/finish or terminal state changes.
-	terminalErr error                  // terminalErr is sticky after the first unrecoverable reader/schema error.
-	closed      bool                   // closed prevents new task claims.
-	limitMu     sync.Mutex             // accepted scan LIMIT remains serial so early-stop order cannot race across row groups.
+	compressedFile *CompressedFile        // optional frozen source for page-level COPY
+	mu             sync.Mutex             // mu protects file/row-group cursors, ready tasks, terminal state and Close.
+	files          []fileset.FileSnapshot // files come from the runtime-verified immutable ScanSet.
+	prepareFile    runtimePrepareFileFunc // prepareFile remains lazy to avoid Experimental full-file validation.
+	fileIndex      int                    // fileIndex is the next file whose row groups may be claimed.
+	rowGroup       int                    // rowGroup is the next unclaimed row group in prepared.
+	prepared       *runtimePreparedFile   // prepared is metadata for fileIndex.
+	ready          []*runtimeScanTask     // ready contains scanners between batches; ownership is exclusively under mu.
+	inflight       int                    // inflight counts scanners currently executing Next outside mu.
+	active         sync.WaitGroup         // active lets Close wait until all claimed scanners leave Next.
+	notify         chan struct{}          // notify wakes claimers when inflight tasks requeue/finish or terminal state changes.
+	terminalErr    error                  // terminalErr is sticky after the first unrecoverable reader/schema error.
+	closed         bool                   // closed prevents new task claims.
+	limitMu        sync.Mutex             // accepted scan LIMIT remains serial so early-stop order cannot race across row groups.
 
 	outputTypes       []types.LogicalType // outputTypes preserves the Binder relation's full column layout.
 	projectionIndexes []int               // projectionIndexes maps narrow scanner output back to relation indexes; nil means full width.
@@ -197,8 +197,12 @@ func resolveRuntimePushdown(schema ResolvedSchema, pushdown formatscan.Pushdown)
 			return nil, nil, nil, fmt.Errorf("parquet: filter column index %d out of range", filter.ColumnIndex)
 		}
 		field := schema.Fields[filter.ColumnIndex]
-		filters = append(filters, formatscan.Filter{Column: field.Name, Op: filter.Op, Value: filter.Value})
+		// Keep residual filter columns even when a nested predicate cannot
+		// use physical statistics. The name is one segment, even if dotted.
 		filterIndexes = append(filterIndexes, filter.ColumnIndex)
+		if field.Type.ID != types.List && field.Type.ID != types.Struct {
+			filters = append(filters, formatscan.Filter{Column: field.Name, ColumnPath: []string{field.Name}, Op: filter.Op, Value: filter.Value})
+		}
 	}
 	if len(pushdown.Projection) == 0 {
 		return nil, nil, filters, nil

@@ -3,12 +3,13 @@ package parquet
 import (
 	"context"
 	"fmt"
-	"strings"
+	"slices"
 	"sync"
 
 	"github.com/steamwo/fssql/internal/core/memory"
 	"github.com/steamwo/fssql/internal/core/types"
 	"github.com/steamwo/fssql/internal/core/vector"
+	"github.com/steamwo/fssql/internal/format/scan"
 	"github.com/steamwo/fssql/internal/semantics"
 )
 
@@ -108,11 +109,13 @@ func NewMetadataStatsSource(ctx context.Context, cfg RuntimeSourceConfig, reques
 func resolveStatsRequests(tree *SchemaTree, requests []StatsRequest) ([]statsPlan, bool) {
 	plans := make([]statsPlan, len(requests))
 	for i, request := range requests {
-		if request.ColumnIndex < 0 || request.ColumnIndex >= len(tree.Leaves) {
+		// The bound SQL ordinal identifies a root field, not a flattened leaf.
+		if tree == nil || tree.Root == nil || request.ColumnIndex < 0 || request.ColumnIndex >= len(tree.Root.Children) {
 			return nil, false
 		}
-		leaf := tree.Leaves[request.ColumnIndex]
-		if leaf == nil || len(leaf.Path) != 1 || !statsTypeSupported(leaf.Logical) {
+		field := tree.Root.Children[request.ColumnIndex]
+		leaf := findFilterLeaf(tree, scan.Filter{ColumnPath: field.Path})
+		if leaf != field || leaf == nil || len(leaf.Path) != 1 || !statsTypeSupported(leaf.Logical) {
 			return nil, false
 		}
 		if !statsOutputMatches(leaf.Logical, request.OutputType) {
@@ -165,6 +168,13 @@ func collectStats(ctx context.Context, cfg RuntimeSourceConfig, binding SourceBi
 			return nil, false, false, err
 		}
 		for i, plan := range plans {
+			// Strict logical-schema matching still permits different physical
+			// annotations, e.g. timestamp millis and micros in the same glob.
+			leaf := findFilterLeaf(footer.Schema, scan.Filter{ColumnPath: plan.path})
+			if leaf == nil || !statsOutputMatches(leaf.Logical, plan.request.OutputType) {
+				return nil, false, false, nil
+			}
+			plan.leaf = leaf
 			found, ok, err := collectFileStats(footer.Metadata, plan)
 			if err != nil {
 				return nil, false, false, err
@@ -234,6 +244,9 @@ func collectFileStats(metadata FileMetaData, plan statsPlan) (statsOutput, bool,
 		if !minOK || !maxOK {
 			return statsOutput{}, false, nil
 		}
+		if order, ok := compareStats(plan.leaf.Logical, minValue, maxValue); !ok || order > 0 {
+			return statsOutput{}, false, nil
+		}
 		value := minValue
 		if plan.request.Kind == StatsMax {
 			value = maxValue
@@ -255,14 +268,17 @@ func collectFileStats(metadata FileMetaData, plan statsPlan) (statsOutput, bool,
 }
 
 func findColumnMeta(rg RowGroup, path []string) *ColumnMetaData {
-	want := strings.Join(path, ".")
+	var found *ColumnMetaData
 	for i := range rg.Columns {
 		meta := rg.Columns[i].MetaData
-		if meta != nil && strings.Join(meta.PathInSchema, ".") == want {
-			return meta
+		if meta != nil && slices.Equal(meta.PathInSchema, path) {
+			if found != nil {
+				return nil
+			}
+			found = meta
 		}
 	}
-	return nil
+	return found
 }
 
 func compareStats(t types.LogicalType, a, b statValue) (int, bool) {

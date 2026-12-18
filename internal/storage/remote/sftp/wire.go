@@ -34,6 +34,8 @@ const (
 	attrExtended    = 0x80000000
 )
 
+const maxDirectoryEntries = 100_000
+
 type wireSession struct {
 	rw              io.ReadWriteCloser
 	opMu            sync.Mutex
@@ -481,6 +483,9 @@ func (s *wireSession) List(ctx context.Context, path string) (out []DirEntry, er
 				}
 				pp.off += attrParser.off
 				if name != "." && name != ".." {
+					if len(out) >= maxDirectoryEntries {
+						return fmt.Errorf("sftp: directory entry limit exceeded (%d)", maxDirectoryEntries)
+					}
 					out = append(out, DirEntry{Name: name, Info: info})
 				}
 			}

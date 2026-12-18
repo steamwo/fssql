@@ -120,11 +120,11 @@ func TestRollingParquetSQLAndS3(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	sql := "COPY (SELECT id FROM range(13) AS t(id)) TO 's3://bucket/data' (FORMAT PARQUET, ROW_GROUP_SIZE 3, ROW_GROUP_SIZE_BYTES 128, ROW_GROUPS_PER_FILE 2)"
+	sql := "COPY (SELECT id FROM range(13) AS t(id)) TO 's3://bucket/data//set%3F/' (FORMAT PARQUET, ROW_GROUP_SIZE 3, ROW_GROUP_SIZE_BYTES 128, ROW_GROUPS_PER_FILE 2)"
 	if err := db.Exec(context.Background(), sql); err != nil {
 		t.Fatal(err)
 	}
-	object, ok := server.Object("/bucket/data/manifest.json")
+	object, ok := server.Object("/bucket/data//set?/manifest.json")
 	if !ok {
 		t.Fatal("missing committed S3 manifest")
 	}
@@ -134,7 +134,7 @@ func TestRollingParquetSQLAndS3(t *testing.T) {
 	}
 	var rows int64
 	for _, entry := range manifest.FileStates {
-		part, ok := server.Object("/bucket/data/" + entry.Path)
+		part, ok := server.Object("/bucket/data//set?/" + entry.Path)
 		if !ok || int64(len(part.Data)) != entry.Size {
 			t.Fatalf("missing S3 part: %+v", entry)
 		}
@@ -143,8 +143,8 @@ func TestRollingParquetSQLAndS3(t *testing.T) {
 	if rows != 13 || db.MemoryUsed() != 0 {
 		t.Fatalf("rows=%d memory=%d", rows, db.MemoryUsed())
 	}
-	if _, err := db.RecoverExport(context.Background(), manifest.JobID); err != nil {
-		t.Fatal(err)
+	if recovered, err := db.RecoverExport(context.Background(), manifest.JobID); err != nil || recovered.Destination != "s3://bucket/data//set%3F/manifest.json" {
+		t.Fatalf("recover exact S3 prefix: %+v err=%v", recovered, err)
 	}
 }
 
