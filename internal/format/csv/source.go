@@ -89,17 +89,13 @@ func NewSource(ctx context.Context, registry *vfs.Registry, binding SourceBindin
 		validateHeaders:  binding.inference.Header && (binding.strictSchema || (binding.schemaFile != 0 && binding.MatchedFiles() > 1)),
 		limit:            opts.Limit,
 		projection:       append([]int(nil), opts.Projection...),
-		countOnly:        opts.CountOnly && !binding.strictSchema,
+		countOnly:        opts.CountOnly,
 		types:            binding.Types(),
 	}
 	for _, index := range s.projection {
 		if index < 0 || index >= len(s.types) {
 			return nil, fmt.Errorf("csv: projection index %d out of range", index)
 		}
-	}
-	if binding.strictSchema {
-		// Validate every declared value even when its column is not selected.
-		s.projection = nil
 	}
 	// Planning parallel quote-safe boundaries reads the whole file. A small
 	// LIMIT instead uses the bounded sequential path and plans files lazily.
@@ -387,14 +383,14 @@ func (s *Source) runJob(ctx context.Context, job rangeJob) (*vector.DataChunk, *
 		var chunk *vector.DataChunk
 		var consumed int
 		var decodeErr error
-		if s.countOnly {
+		if s.countOnly && !s.binding.strictSchema {
 			var rows int
 			rows, consumed, decodeErr = countCSVRecords(data, s.lex, final, maxRows, len(s.types))
 			if rows > 0 && decodeErr == nil {
 				chunk = &vector.DataChunk{Cardinality: rows}
 			}
 		} else {
-			chunk, consumed, decodeErr = DecodeChunk(data, s.types, DecodeOptions{DateFormat:s.binding.inference.DateFormat,TimestampFormat:s.binding.inference.TimestampFormat,Formats:s.binding.schema.Formats,Lex: s.lex, Final: final, NullLiteral: s.null, Projection: s.projection, MaxRows: maxRows}, s.scope, s.bm)
+			chunk, consumed, decodeErr = DecodeChunk(data, s.types, DecodeOptions{DateFormat:s.binding.inference.DateFormat,TimestampFormat:s.binding.inference.TimestampFormat,Formats:s.binding.schema.Formats,Lex: s.lex, Final: final, NullLiteral: s.null, Projection: s.projection, MaxRows: maxRows, validateAll: s.binding.strictSchema, validateOnly: s.countOnly && s.binding.strictSchema}, s.scope, s.bm)
 		}
 		if !job.serial {
 			result.Buffer.Release()

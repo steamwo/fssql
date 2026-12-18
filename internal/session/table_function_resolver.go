@@ -76,7 +76,7 @@ func NewStableTableFunctionResolver(
 			return cloneStructFields(binding.Schema().Fields), binding.Fingerprint(), nil
 		},
 		csv: func(ctx context.Context, source string) ([]types.StructField, string, error) {
-			binding, err := csvBinder.Bind(ctx, source, csv.SourceBindOptions{})
+			binding, err := csvBinder.BindStatement(ctx, source)
 			if err != nil {
 				return nil, "", err
 			}
@@ -100,14 +100,14 @@ func NewStableTableFunctionResolver(
 			return cloneStructFields(binding.Schema().Fields), binding.Fingerprint(), nil
 		},
 		json: func(ctx context.Context, source string) ([]types.StructField, string, error) {
-			binding, err := jsonBinder.Bind(ctx, source, jsonformat.JSONBindOptions{})
+			binding, err := jsonBinder.BindStatement(ctx, source)
 			if err != nil {
 				return nil, "", err
 			}
 			return cloneStructFields(binding.Schema().Fields), binding.Fingerprint(), nil
 		},
 		ndjson: func(ctx context.Context, source string) ([]types.StructField, string, error) {
-			binding, err := ndjsonBinder.Bind(ctx, source, jsonformat.NDJSONBindOptions{})
+			binding, err := ndjsonBinder.BindStatement(ctx, source)
 			if err != nil {
 				return nil, "", err
 			}

@@ -10,7 +10,7 @@ type RuntimeSourceConfig struct {
 	Binder              *SourceBinder // Binder 必须与 SQL Bind/InspectSource 共用真实 CSV SourceBinder。
 	Pattern             string        // Pattern 是 Stable read_csv 的 source literal。
 	ExpectedFingerprint string        // ExpectedFingerprint 是 Statement 冻结的 DatasetFingerprint。
-	Scan                 ScanOptions   // Scan 只控制 runtime range 并行度/粒度，不改变绑定 schema。
+	Scan                ScanOptions   // Scan 只控制 runtime range 并行度/粒度，不改变绑定 schema。
 }
 
 // NewRuntimeSource 重新走同一 CSV Bind 路径并核对 frozen fingerprint，再复用既有 Source 执行扫描。
@@ -25,8 +25,8 @@ func NewRuntimeSource(ctx context.Context, cfg RuntimeSourceConfig) (*Source, er
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	// Stable read_csv 当前只有 source 参数，因此 runtime 必须使用与 TableFunctionResolver 完全相同的默认 Bind options。
-	binding, err := cfg.Binder.Bind(ctx, cfg.Pattern, SourceBindOptions{})
+	// Re-plan with the same reader options, then reuse the statement's sample.
+	binding, err := cfg.Binder.BindStatement(ctx, cfg.Pattern)
 	if err != nil {
 		return nil, err
 	}

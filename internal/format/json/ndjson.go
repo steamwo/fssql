@@ -86,10 +86,11 @@ func (b NDJSONBinding) Fingerprint() string {
 }
 
 type NDJSONBinder struct {
-	registry *vfs.Registry
-	planner  *fileset.Planner
-	scope    *memory.Scope
-	bm       *memory.BufferManager
+	statementSamples fileset.StatementSampleMemo[textSourceSample]
+	registry         *vfs.Registry
+	planner          *fileset.Planner
+	scope            *memory.Scope
+	bm               *memory.BufferManager
 }
 
 func NewNDJSONBinder(r *vfs.Registry, s *memory.Scope, bm *memory.BufferManager) (*NDJSONBinder, error) {
@@ -98,7 +99,19 @@ func NewNDJSONBinder(r *vfs.Registry, s *memory.Scope, bm *memory.BufferManager)
 	}
 	return &NDJSONBinder{registry: r, planner: fileset.NewPlanner(r), scope: s, bm: bm}, nil
 }
+
+// BindStatement reuses an immutable sample only in the statement that
+// owns this binder and only after planning the same file set again.
+func (b *NDJSONBinder) BindStatement(ctx context.Context, pattern string) (NDJSONBinding, error) {
+	return b.bind(ctx, pattern, NDJSONBindOptions{}, true)
+}
+
 func (b *NDJSONBinder) Bind(ctx context.Context, pattern string, opts NDJSONBindOptions) (NDJSONBinding, error) {
+	return b.bind(ctx, pattern, opts, false)
+}
+
+func (b *NDJSONBinder) bind(ctx context.Context, pattern string, opts NDJSONBindOptions, statement bool) (NDJSONBinding, error) {
+	source := pattern
 	pattern, fileOpts, declared, err := fileOptions(pattern, opts.FileSet, b.registry)
 	if err != nil {
 		return NDJSONBinding{}, err
@@ -110,11 +123,19 @@ func (b *NDJSONBinder) Bind(ctx context.Context, pattern string, opts NDJSONBind
 	if len(declared.columns) != 0 {
 		return NDJSONBinding{scanSet: scanSet, schema: InferredSchema{Fields: declared.columns}, explicit: true, strictSchema: declared.strict}, nil
 	}
+	if statement {
+		if sample, ok := b.statementSamples.Lookup(source, scanSet.Fingerprint()); ok {
+			return NDJSONBinding{scanSet: scanSet, schema: sample.schema, schemaFiles: sample.files}, nil
+		}
+	}
 	schema, schemaFiles, err := inferFileSetRecords(ctx, b.registry, scanSet.Files(), b.scope, b.bm, sourceSampleOptions{
 		bytes: opts.SampleBytes, maxBytes: opts.MaxSampleBytes, rows: opts.MaxRows, frame: frameNDJSONSample,
 	})
 	if err != nil {
 		return NDJSONBinding{}, err
+	}
+	if statement {
+		b.statementSamples.Remember(source, scanSet.Fingerprint(), textSourceSample{schema: schema, files: schemaFiles})
 	}
 	return NDJSONBinding{scanSet: scanSet, schema: schema, schemaFiles: schemaFiles}, nil
 }
@@ -377,6 +398,7 @@ func (s *NDJSONSource) runJob(ctx context.Context, j ndjsonJob) (*vector.DataChu
 		chunk, err := decodeRecordsWithPolicy(records, s.binding.schema.Fields, s.projection, s.scope, s.bm, recordDecodePolicy{
 			preserveWholeNumbers: !s.binding.explicit || s.binding.strictSchema,
 			strictSchema:         s.binding.strictSchema,
+			validateOnly:         s.countOnly && s.binding.strictSchema,
 		})
 		res.Buffer.Release()
 		if err != nil {

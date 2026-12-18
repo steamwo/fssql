@@ -79,6 +79,38 @@ func TestWideFieldLookupBudgetFallback(t *testing.T) {
 	}
 }
 
+func TestWideFieldPositionsRevalidateChangedRecords(t *testing.T) {
+	schema := wideDecodeSchema(12)
+	schema[4].Name, schema[5].Name = "c", "\\u0063"
+	records := [][]byte{
+		[]byte("{\"c09\":9,\"c00\":1,\"c\":2,\"\\\\u0063\":3}"),
+		[]byte("{\"c09\":10,\"c00\":4,\"\\u0063\":5,\"\\\\u0063\":6}"),
+		[]byte("{\"c00\":7,\"unknown\":null,\"c09\":11,\"c\":8}"),
+	}
+	scope := memory.NewManager(1 << 20).NewScope()
+	buffers := memory.NewBufferManager(nil)
+	chunk, err := DecodeRecords(records, schema, ProjectedPathSet{}, scope, buffers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for row, want := range [][]int64{{1, 2, 3, 9}, {4, 5, 6, 10}, {7, 8, -1, 11}} {
+		for i, col := range []int{0, 4, 5, 9} {
+			got, valid := chunk.Columns[col].Int64(row)
+			if valid != (want[i] >= 0) || valid && got != want[i] {
+				t.Errorf("row=%d col=%d got=%d valid=%v, want %d", row, col, got, valid, want[i])
+			}
+		}
+	}
+	chunk.Release()
+	records = append(records, []byte("{\"c09\":12,\"c\":8,\"\\u0063\":9}"))
+	if chunk, err := DecodeRecords(records, schema, ProjectedPathSet{}, scope, buffers); err == nil || chunk != nil || !strings.Contains(err.Error(), "duplicate field") {
+		t.Fatalf("a learned layout must not hide a duplicate escaped key: chunk=%v err=%v", chunk, err)
+	}
+	if scope.Used() != 0 {
+		t.Fatalf("managed leak=%d", scope.Used())
+	}
+}
+
 func BenchmarkWideDecodeRecords(b *testing.B) {
 	for _, columns := range []int{6, 64} {
 		b.Run(fmt.Sprint(columns), func(b *testing.B) {

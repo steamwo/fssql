@@ -26,7 +26,7 @@ func NewNDJSONRuntimeSource(ctx context.Context, cfg NDJSONRuntimeSourceConfig) 
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	binding, err := cfg.Binder.Bind(ctx, cfg.Pattern, NDJSONBindOptions{})
+	binding, err := cfg.Binder.BindStatement(ctx, cfg.Pattern)
 	if err != nil {
 		return nil, err
 	}

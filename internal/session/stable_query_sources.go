@@ -41,7 +41,8 @@ func NewStableQuerySourceFactory(registry *vfs.Registry, parquetCache *parquet.M
 }
 
 // NewQuerySources 为一个 QueryContext 构造 Bind+runtime 唯一 source path。
-// 同一批 binder 同时用于 schema Bind 与 runtime fingerprint re-bind，保证 AD-042/I-11 风格的一致性。
+// Each binder belongs to this query. Runtime re-plans to check the fingerprint;
+// text readers can reuse the schema sampled by the statement's first bind.
 func (f *StableQuerySourceFactory) NewQuerySources(q *query.Context) ([]TableBindAdapter, *RuntimeScanSourceFactory, error) {
 	if f == nil || f.Registry == nil || f.ParquetCache == nil || f.Buffers == nil || f.Functions == nil {
 		return nil, nil, fmt.Errorf("session: Stable query source factory is uninitialized")

@@ -58,9 +58,13 @@ func (s *NDJSONCountSource) Next(ctx context.Context) (*vector.DataChunk, bool, 
 	}
 	s.done = true
 	defer s.stop()
+	return countRecordBatches(ctx, s.source.Next, s.source.scope, s.source.bm, "NDJSON")
+}
+
+func countRecordBatches(ctx context.Context, next func(context.Context) (*vector.DataChunk, bool, error), scope *memory.Scope, bm *memory.BufferManager, format string) (*vector.DataChunk, bool, error) {
 	var total int64
 	for {
-		chunk, ok, err := s.source.Next(ctx)
+		chunk, ok, err := next(ctx)
 		if err != nil {
 			return nil, false, err
 		}
@@ -70,11 +74,11 @@ func (s *NDJSONCountSource) Next(ctx context.Context) (*vector.DataChunk, bool, 
 		n := int64(chunk.Cardinality)
 		chunk.Release()
 		if n > math.MaxInt64-total {
-			return nil, false, fmt.Errorf("json: NDJSON COUNT(*) overflow")
+			return nil, false, fmt.Errorf("json: %s COUNT(*) overflow", format)
 		}
 		total += n
 	}
-	v, err := vector.NewFlat(s.source.scope, s.source.bm, types.LogicalType{ID: types.BigInt}, 1)
+	v, err := vector.NewFlat(scope, bm, types.LogicalType{ID: types.BigInt}, 1)
 	if err != nil {
 		return nil, false, err
 	}
@@ -85,6 +89,42 @@ func (s *NDJSONCountSource) Next(ctx context.Context) (*vector.DataChunk, bool, 
 		return nil, false, err
 	}
 	return chunk, true, nil
+}
+
+// JSONCountSource uses the normal checked reader. A strict binding converts
+// every declared scalar without constructing any payload vectors.
+type JSONCountSource struct {
+	mu     sync.Mutex
+	source *JSONRuntimeSource
+	done   bool
+}
+
+func NewJSONCountSource(ctx context.Context, cfg JSONRuntimeSourceConfig) (*JSONCountSource, error) {
+	cfg.CountOnly = true
+	cfg.Projection = nil
+	source, err := NewJSONRuntimeSource(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	return &JSONCountSource{source: source}, nil
+}
+
+func (s *JSONCountSource) Next(ctx context.Context) (*vector.DataChunk, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.done {
+		return nil, false, nil
+	}
+	s.done = true
+	defer s.source.Close()
+	return countRecordBatches(ctx, s.source.Next, s.source.scope, s.source.bm, "JSON")
+}
+
+func (s *JSONCountSource) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.done = true
+	return s.source.Close()
 }
 
 // Reuse the checked record-count pass: it validates complete JSON structure,

@@ -2,6 +2,7 @@ package csv
 
 import (
 	"bytes"
+
 	"github.com/steamwo/fssql/internal/core/types"
 	"github.com/steamwo/fssql/internal/core/vector"
 	"github.com/steamwo/fssql/internal/semantics"
@@ -9,7 +10,9 @@ import (
 
 func decodeFormattedField(dst *vector.Vector, typ types.LogicalType, row, column int, raw, nullLiteral []byte, opts DecodeOptions) error {
 	if nullLiteral != nil && bytes.Equal(raw, nullLiteral) {
-		dst.SetNull(row)
+		if dst != nil {
+			dst.SetNull(row)
+		}
 		return nil
 	}
 	format := ""
@@ -35,7 +38,9 @@ func decodeFormattedField(dst *vector.Vector, typ types.LogicalType, row, column
 		if err != nil {
 			return err
 		}
-		dst.SetInt32(row, int32(raw))
+		if dst != nil {
+			dst.SetInt32(row, int32(raw))
+		}
 		return nil
 	}
 	text := semantics.FormatCalendarDate(tm) + tm.Format(" 15:04:05.999999999")
@@ -46,6 +51,8 @@ func decodeFormattedField(dst *vector.Vector, typ types.LogicalType, row, column
 	if err != nil {
 		return err
 	}
-	dst.SetInt64(row, value)
+	if dst != nil {
+		dst.SetInt64(row, value)
+	}
 	return nil
 }

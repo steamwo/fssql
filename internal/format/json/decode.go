@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/steamwo/fssql/internal/core/memory"
 	"github.com/steamwo/fssql/internal/core/types"
@@ -113,7 +114,7 @@ type typedDecoder struct {
 	fieldSchema           []types.StructField
 	fieldIndex            map[string]int
 	fieldIndexReservation *memory.Reservation
-	orderedFields         bool // Exact unescaped key checks can use schema order; mismatches fall back.
+	fieldSlots            []int // Last verified unescaped key at each root object position, bounded by schema width.
 	policy                recordDecodePolicy
 }
 
@@ -128,6 +129,7 @@ func (d *typedDecoder) close() {
 	if d.fieldIndexReservation != nil {
 		d.fieldIndex = nil
 		d.fieldSchema = nil
+		d.fieldSlots = nil
 		d.fieldIndexReservation.Release()
 		d.fieldIndexReservation = nil
 	}
@@ -144,7 +146,7 @@ func (d *typedDecoder) indexFields(fields []types.StructField, scope *memory.Sco
 		return nil
 	}
 	// Account for map metadata before allocation; names borrow the schema.
-	reservation, err := scope.Reserve(memory.TagMetadata, int64(len(fields))*80)
+	reservation, err := scope.Reserve(memory.TagMetadata, int64(len(fields))*88)
 	if errors.Is(err, memory.ErrLimitExceeded) {
 		return nil
 	}
@@ -154,17 +156,44 @@ func (d *typedDecoder) indexFields(fields []types.StructField, scope *memory.Sco
 	d.fieldIndexReservation = reservation
 	d.fieldSchema = fields
 	d.fieldIndex = make(map[string]int, len(fields))
-	d.orderedFields = true
+	uniqueNames := true
 	for i, field := range fields {
 		// Preserve the first-match behavior of the linear lookup.
 		if _, exists := d.fieldIndex[field.Name]; !exists {
 			d.fieldIndex[field.Name] = i
 		} else {
-			d.orderedFields = false
+			uniqueNames = false
+		}
+	}
+	if uniqueNames {
+		d.fieldSlots = make([]int, len(fields))
+		for i, field := range fields {
+			d.fieldSlots[i] = i
+			if strings.IndexByte(field.Name, '\\') >= 0 {
+				d.fieldSlots[i] = -1 // An escaped token must always be decoded.
+			}
 		}
 	}
 	return nil
 }
+
+func (d *typedDecoder) findRootField(raw []byte, ordinal int, fields []types.StructField) (int, error) {
+	if ordinal < len(d.fieldSlots) {
+		i := d.fieldSlots[ordinal]
+		if i >= 0 && bytes.Equal(raw, []byte(fields[i].Name)) {
+			return i, nil
+		}
+		i, err := d.findField(raw, fields)
+		if err == nil && i >= 0 && strings.IndexByte(fields[i].Name, '\\') < 0 {
+			d.fieldSlots[ordinal] = i
+		} else {
+			d.fieldSlots[ordinal] = -1
+		}
+		return i, err
+	}
+	return d.findField(raw, fields)
+}
+
 func (d *typedDecoder) ensureScratch(n int) error {
 	if n < 1 {
 		n = 1
@@ -212,6 +241,7 @@ func (d *typedDecoder) findField(raw []byte, fields []types.StructField) (int, e
 type recordDecodePolicy struct {
 	preserveWholeNumbers bool
 	strictSchema         bool
+	validateOnly         bool // Exact scalar validation for a strict cardinality-only scan.
 }
 
 func DecodeRecords(records [][]byte, schema []types.StructField, projection ProjectedPathSet, scope *memory.Scope, bm *memory.BufferManager) (*vector.DataChunk, error) {
@@ -228,22 +258,24 @@ func decodeRecordsWithPolicy(records [][]byte, schema []types.StructField, proje
 	if len(records) > vector.DefaultVectorSize {
 		return nil, fmt.Errorf("json: batch exceeds vector size")
 	}
-	if policy.strictSchema {
-		// Strict validation applies even when SELECT or COUNT(*) does not request a value.
-		projection = ProjectedPathSet{}
+	if policy.validateOnly && !policy.strictSchema {
+		return nil, fmt.Errorf("json: validation-only payload requires strict schema")
 	}
-	plans := make([]*vectorPlan, len(schema))
+	var plans []*vectorPlan
 	needsCount := false
-	for i, f := range schema {
-		p, err := newPlan(f.Type)
-		if err != nil {
-			return nil, err
-		}
-		setInstances(p, len(records))
-		selectPlan(p, projection, []string{f.Name})
-		plans[i] = p
-		if projectedList(f.Type, projection, []string{f.Name}) {
-			needsCount = true
+	if !policy.validateOnly {
+		plans = make([]*vectorPlan, len(schema))
+		for i, f := range schema {
+			p, err := newPlan(f.Type)
+			if err != nil {
+				return nil, err
+			}
+			setInstances(p, len(records))
+			selectPlan(p, projection, []string{f.Name})
+			plans[i] = p
+			if projectedList(f.Type, projection, []string{f.Name}) {
+				needsCount = true
+			}
 		}
 	}
 	d, err := newTypedDecoder(scope, bm)
@@ -256,6 +288,14 @@ func decodeRecordsWithPolicy(records [][]byte, schema []types.StructField, proje
 		return nil, err
 	}
 	d.recordSeen = make([]bool, len(schema))
+	if policy.validateOnly {
+		for _, rec := range records {
+			if err := d.decodeRecord(rec, 0, schema, nil, nil); err != nil {
+				return nil, err
+			}
+		}
+		return &vector.DataChunk{Cardinality: len(records)}, nil
+	}
 	// Scalar/STRUCT vectors already have an exact row count. Only a selected
 	// LIST needs an element-count pass before managed child-vector allocation.
 	if needsCount {
@@ -324,12 +364,7 @@ func (d *typedDecoder) countRecord(rec []byte, schema []types.StructField, plans
 		if key.Kind != TokenString {
 			return fmt.Errorf("json: expected object key")
 		}
-		idx := -1
-		if d.orderedFields && fieldOrdinal < len(schema) && bytes.IndexByte(key.Raw, '\\') < 0 && bytes.Equal(key.Raw, []byte(schema[fieldOrdinal].Name)) {
-			idx = fieldOrdinal
-		} else {
-			idx, err = d.findField(key.Raw, schema)
-		}
+		idx, err := d.findRootField(key.Raw, fieldOrdinal, schema)
 		fieldOrdinal++
 		if err != nil {
 			return err
@@ -505,12 +540,7 @@ func (d *typedDecoder) decodeRecord(rec []byte, row int, schema []types.StructFi
 		if key.Kind != TokenString {
 			return fmt.Errorf("json: expected object key")
 		}
-		idx := -1
-		if d.orderedFields && fieldOrdinal < len(schema) && bytes.IndexByte(key.Raw, '\\') < 0 && bytes.Equal(key.Raw, []byte(schema[fieldOrdinal].Name)) {
-			idx = fieldOrdinal
-		} else {
-			idx, err = d.findField(key.Raw, schema)
-		}
+		idx, err := d.findRootField(key.Raw, fieldOrdinal, schema)
 		fieldOrdinal++
 		if err != nil {
 			return err
@@ -531,8 +561,14 @@ func (d *typedDecoder) decodeRecord(rec []byte, row int, schema []types.StructFi
 				return fmt.Errorf("json: duplicate field %q", schema[idx].Name)
 			}
 			seen[idx] = true
-			if plans[idx].selected {
-				if err := d.decodeValue(t, value, schema[idx].Type, plans[idx], cols[idx], row, 1); err != nil {
+			selected := !d.policy.validateOnly && plans[idx].selected
+			if selected || d.policy.strictSchema {
+				var plan *vectorPlan
+				var dst *vector.Vector
+				if selected {
+					plan, dst = plans[idx], cols[idx]
+				}
+				if err := d.decodeValue(t, value, schema[idx].Type, plan, dst, row, 1); err != nil {
 					return fmt.Errorf("json: field %s: %w", schema[idx].Name, err)
 				}
 			} else if err := SkipValue(t, value); err != nil {
@@ -574,17 +610,23 @@ func (d *typedDecoder) finishRecord(t *Tokenizer, seen []bool, schema []types.St
 
 func (d *typedDecoder) decodeValue(t *Tokenizer, first Token, typ types.LogicalType, plan *vectorPlan, dst *vector.Vector, row, depth int) error {
 	if first.Kind == TokenNull {
-		dst.SetNull(row)
+		if dst != nil {
+			dst.SetNull(row)
+		}
 		return nil
 	}
 	switch typ.ID {
 	case types.Boolean:
 		if first.Kind == TokenTrue {
-			dst.SetBool(row, true)
+			if dst != nil {
+				dst.SetBool(row, true)
+			}
 			return nil
 		}
 		if first.Kind == TokenFalse {
-			dst.SetBool(row, false)
+			if dst != nil {
+				dst.SetBool(row, false)
+			}
 			return nil
 		}
 		return fmt.Errorf("expected BOOLEAN")
@@ -596,7 +638,9 @@ func (d *typedDecoder) decodeValue(t *Tokenizer, first Token, typ types.LogicalT
 		if err != nil || v < math.MinInt32 || v > math.MaxInt32 {
 			return fmt.Errorf("invalid INTEGER")
 		}
-		dst.SetInt32(row, int32(v))
+		if dst != nil {
+			dst.SetInt32(row, int32(v))
+		}
 		return nil
 	case types.BigInt:
 		if first.Kind != TokenNumber {
@@ -606,7 +650,9 @@ func (d *typedDecoder) decodeValue(t *Tokenizer, first Token, typ types.LogicalT
 		if err != nil {
 			return fmt.Errorf("invalid BIGINT")
 		}
-		dst.SetInt64(row, v)
+		if dst != nil {
+			dst.SetInt64(row, v)
+		}
 		return nil
 	case types.Float:
 		if first.Kind != TokenNumber {
@@ -619,7 +665,9 @@ func (d *typedDecoder) decodeValue(t *Tokenizer, first Token, typ types.LogicalT
 		if d.policy.preserveWholeNumbers && math.Abs(v) >= 1<<24 && !jsonWholeNumberPreserved(first.Raw, v) {
 			return fmt.Errorf("whole number cannot be represented exactly as FLOAT; use VARCHAR or an exact integer schema")
 		}
-		dst.SetFloat32(row, float32(v))
+		if dst != nil {
+			dst.SetFloat32(row, float32(v))
+		}
 		return nil
 	case types.Double:
 		if first.Kind != TokenNumber {
@@ -632,7 +680,9 @@ func (d *typedDecoder) decodeValue(t *Tokenizer, first Token, typ types.LogicalT
 		if d.policy.preserveWholeNumbers && math.Abs(v) >= 1<<53 && !jsonWholeNumberPreserved(first.Raw, v) {
 			return fmt.Errorf("whole number cannot be represented exactly as DOUBLE; use VARCHAR or an exact integer schema")
 		}
-		dst.SetFloat64(row, v)
+		if dst != nil {
+			dst.SetFloat64(row, v)
+		}
 		return nil
 	case types.Varchar:
 		if d.policy.strictSchema && first.Kind != TokenString {
@@ -657,8 +707,14 @@ func (d *typedDecoder) decodeValue(t *Tokenizer, first Token, typ types.LogicalT
 		default:
 			return fmt.Errorf("cannot coerce token %d to VARCHAR", first.Kind)
 		}
-		return dst.SetStringBytes(row, raw)
+		if dst != nil {
+			return dst.SetStringBytes(row, raw)
+		}
+		return nil
 	case types.Struct:
+		if dst == nil {
+			return fmt.Errorf("json: validation-only requires a scalar type")
+		}
 		if first.Kind != TokenLBrace {
 			return fmt.Errorf("expected STRUCT")
 		}
@@ -725,6 +781,9 @@ func (d *typedDecoder) decodeValue(t *Tokenizer, first Token, typ types.LogicalT
 			}
 		}
 	case types.List:
+		if dst == nil {
+			return fmt.Errorf("json: validation-only requires a scalar type")
+		}
 		if first.Kind != TokenLBracket {
 			return fmt.Errorf("expected LIST")
 		}

@@ -22,6 +22,7 @@ type JSONRuntimeSourceConfig struct {
 	ExpectedFingerprint string      // ExpectedFingerprint 是 Statement 冻结的 DatasetFingerprint。
 	RangeBytes          int64       // RangeBytes 仅控制串行 RandomRead 粒度；0 使用默认值。
 	Projection          []int       // Frozen top-level column indices; omitted columns remain typed NULLs.
+	CountOnly           bool        // Aggregate adapter; strict validation need not retain decoded payloads.
 }
 
 type jsonRuntimeMode uint8
@@ -62,6 +63,7 @@ type JSONRuntimeSource struct {
 	terminalErr error // terminalErr 固化不可恢复 parse/read/decode 错误。
 	closed      bool  // closed 防止终态后继续读取。
 	projection  ProjectedPathSet
+	countOnly   bool
 }
 
 // NewJSONRuntimeSource 重新走真实 bounded JSON Bind，验证 frozen fingerprint 后建立串行 range source。
@@ -75,7 +77,7 @@ func NewJSONRuntimeSource(ctx context.Context, cfg JSONRuntimeSourceConfig) (*JS
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	binding, err := cfg.Binder.Bind(ctx, cfg.Pattern, JSONBindOptions{})
+	binding, err := cfg.Binder.BindStatement(ctx, cfg.Pattern)
 	if err != nil {
 		return nil, err
 	}
@@ -106,6 +108,7 @@ func NewJSONRuntimeSource(ctx context.Context, cfg JSONRuntimeSourceConfig) (*JS
 		files:      files,
 		rangeSize:  rangeSize,
 		projection: projection,
+		countOnly:  cfg.CountOnly,
 	}, nil
 }
 
@@ -156,6 +159,7 @@ func (s *JSONRuntimeSource) Next(ctx context.Context) (*vector.DataChunk, bool, 
 			chunk, decodeErr := decodeRecordsWithPolicy(records, s.binding.schema.Fields, s.projection, s.scope, s.bm, recordDecodePolicy{
 				preserveWholeNumbers: !s.binding.explicit || s.binding.strictSchema,
 				strictSchema:         s.binding.strictSchema,
+				validateOnly:         s.countOnly && s.binding.strictSchema,
 			})
 			if decodeErr != nil {
 				return nil, false, s.failLocked(fmt.Errorf("json: decode %s: %w", file.URI, decodeErr))

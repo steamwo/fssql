@@ -17,6 +17,11 @@ func NewJSONScanOpenAdapter(binder *jsonformat.JSONBinder, rangeBytes int64) (Sc
 	}
 	return ScanOpenAdapter{
 		FunctionID: function.ReadJSONID,
+		OpenCount: func(ctx context.Context, spec planner.ScanSpec) (pipeline.Source, error) {
+			return jsonformat.NewJSONCountSource(ctx, jsonformat.JSONRuntimeSourceConfig{
+				Binder: binder, Pattern: spec.Source, ExpectedFingerprint: string(spec.Fingerprint), RangeBytes: rangeBytes,
+			})
+		},
 		Open: func(ctx context.Context, spec planner.ScanSpec) (pipeline.Source, error) {
 			if spec.Function != "read_json" {
 				return nil, fmt.Errorf("session: read_json runtime adapter received function %q", spec.Function)

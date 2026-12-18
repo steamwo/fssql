@@ -64,10 +64,11 @@ func (b JSONBinding) Fingerprint() string {
 
 // JSONBinder 是普通 JSON query/introspection 唯一 schema Bind 入口。
 type JSONBinder struct {
-	registry *vfs.Registry         // registry 是统一 VFS capability/driver registry。
-	planner  *fileset.Planner      // planner 先冻结 ScanSet 再读取 sample。
-	scope    *memory.Scope         // scope 约束 sample buffer 的 managed memory ownership。
-	bm       *memory.BufferManager // bm 创建 managed range buffer。
+	registry         *vfs.Registry         // registry 是统一 VFS capability/driver registry。
+	planner          *fileset.Planner      // planner 先冻结 ScanSet 再读取 sample。
+	scope            *memory.Scope         // scope 约束 sample buffer 的 managed memory ownership。
+	bm               *memory.BufferManager // bm 创建 managed range buffer。
+	statementSamples fileset.StatementSampleMemo[textSourceSample]
 }
 
 // NewJSONBinder 创建普通 JSON SourceBinder。
@@ -78,9 +79,25 @@ func NewJSONBinder(registry *vfs.Registry, scope *memory.Scope, bm *memory.Buffe
 	return &JSONBinder{registry: registry, planner: fileset.NewPlanner(registry), scope: scope, bm: bm}, nil
 }
 
+type textSourceSample struct {
+	schema InferredSchema
+	files  int
+}
+
+// BindStatement uses the default SQL reader options. The binder must belong to
+// the current statement. Re-plan (and recheck identity) before sharing a sample.
+func (b *JSONBinder) BindStatement(ctx context.Context, pattern string) (JSONBinding, error) {
+	return b.bind(ctx, pattern, JSONBindOptions{}, true)
+}
+
 // Bind 是 read_json 与 Source Introspection 共用的 schema-resolution path。
 // 它只做 bounded sample inference；不会因为 sample 不足静默读取整个大文件。
 func (b *JSONBinder) Bind(ctx context.Context, pattern string, opts JSONBindOptions) (JSONBinding, error) {
+	return b.bind(ctx, pattern, opts, false)
+}
+
+func (b *JSONBinder) bind(ctx context.Context, pattern string, opts JSONBindOptions, statement bool) (JSONBinding, error) {
+	source := pattern
 	if b == nil || b.registry == nil || b.planner == nil || b.scope == nil || b.bm == nil {
 		return JSONBinding{}, errors.New("json: uninitialized source binder")
 	}
@@ -95,11 +112,19 @@ func (b *JSONBinder) Bind(ctx context.Context, pattern string, opts JSONBindOpti
 	if len(declared.columns) != 0 {
 		return JSONBinding{scanSet: scanSet, schema: InferredSchema{Fields: declared.columns}, explicit: true, strictSchema: declared.strict}, nil
 	}
+	if statement {
+		if sample, ok := b.statementSamples.Lookup(source, scanSet.Fingerprint()); ok {
+			return JSONBinding{scanSet: scanSet, schema: sample.schema, schemaFiles: sample.files}, nil
+		}
+	}
 	schema, schemaFiles, err := inferFileSetRecords(ctx, b.registry, scanSet.Files(), b.scope, b.bm, sourceSampleOptions{
 		bytes: opts.SampleBytes, maxBytes: opts.MaxSampleBytes, rows: opts.MaxRows, frame: FrameJSONRecords,
 	})
 	if err != nil {
 		return JSONBinding{}, err
+	}
+	if statement {
+		b.statementSamples.Remember(source, scanSet.Fingerprint(), textSourceSample{schema: schema, files: schemaFiles})
 	}
 	return JSONBinding{scanSet: scanSet, schema: schema, schemaFiles: schemaFiles}, nil
 }
