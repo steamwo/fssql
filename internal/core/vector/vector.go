@@ -177,6 +177,7 @@ type ListEntry struct {
 }
 
 type Vector struct {
+	reuse *StringVectorCache
 	scope *memory.Scope
 	bm *memory.BufferManager
 	listUsed int
@@ -438,6 +439,10 @@ func (v *Vector) NestedRow(row int) (*Vector,int) { index,base:=v.resolve(row);r
 func (v *Vector) Release() {
 	if v == nil {
 		return
+	}
+	if cache := v.reuse; cache != nil {
+		v.reuse = nil
+		cache.put(v)
 	}
 	if v.dictOwned && v.dictChild != nil {
 		v.dictChild.Release()

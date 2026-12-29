@@ -25,10 +25,11 @@ type AggregateScanOpenFunc func(context.Context, planner.ScanSpec, []planner.Agg
 
 // ScanOpenAdapter 将稳定 FunctionID 与 runtime scan callback 关联。
 type ScanOpenAdapter struct {
-	FunctionID function.ID           // FunctionID 必须对应 FunctionCatalog 中的 Table function。
-	Open       ScanOpenFunc          // Open 打开真实 runtime source；返回 nil source 视为错误。
-	OpenCount  ScanOpenFunc          // OpenCount optionally returns one exact BIGINT COUNT(*) row.
-	OpenStats  AggregateScanOpenFunc // OpenStats optionally answers MIN/MAX from source metadata.
+	FunctionID    function.ID  // FunctionID 必须对应 FunctionCatalog 中的 Table function。
+	Open          ScanOpenFunc // Open 打开真实 runtime source；返回 nil source 视为错误。
+	OpenCount     ScanOpenFunc // OpenCount optionally returns one exact BIGINT COUNT(*) row.
+	OpenCountRows func(context.Context, planner.ScanSpec, *binder.BoundExpression) (pipeline.Source, bool, error)
+	OpenStats     AggregateScanOpenFunc // OpenStats optionally answers MIN/MAX from source metadata.
 }
 
 // InternalScanOpenAdapter 只用于 Planner 生成的保留 virtual scan 名称。
@@ -42,11 +43,9 @@ type InternalScanOpenAdapter struct {
 // 它只负责 FunctionCatalog 校验与 immutable dispatch，不包含任何格式/协议实现。
 type RuntimeScanSourceFactory struct {
 	relationStats stats.Provider
-	functions *function.Catalog                     // functions 是唯一 FunctionCatalog。
-	adapters  map[function.ID]ScanOpenFunc          // adapters 构造后不可变。
-	internal  map[string]ScanOpenFunc               // internal 保存 statement-scoped virtual source callback，不构成 SQL FunctionCatalog surface。
-	counts    map[function.ID]ScanOpenFunc          // counts 是精确 COUNT(*) metadata source。
-	stats     map[function.ID]AggregateScanOpenFunc // stats 是 MIN/MAX metadata source。
+	functions     *function.Catalog               // functions 是唯一 FunctionCatalog。
+	adapters      map[function.ID]ScanOpenAdapter // adapters 构造后不可变。
+	internal      map[string]ScanOpenFunc         // internal 保存 statement-scoped virtual source callback，不构成 SQL FunctionCatalog surface。
 }
 
 // NewRuntimeScanSourceFactory 冻结 runtime table-function scan registry。
@@ -57,9 +56,7 @@ func NewRuntimeScanSourceFactory(functions *function.Catalog, adapters []ScanOpe
 	if len(adapters) > maxScanOpenAdapters {
 		return nil, fmt.Errorf("session: too many scan open adapters: %d > %d", len(adapters), maxScanOpenAdapters)
 	}
-	bound := make(map[function.ID]ScanOpenFunc, len(adapters))
-	counts := make(map[function.ID]ScanOpenFunc)
-	stats := make(map[function.ID]AggregateScanOpenFunc)
+	bound := make(map[function.ID]ScanOpenAdapter, len(adapters))
 	for _, adapter := range adapters {
 		if adapter.FunctionID == function.InvalidID || adapter.Open == nil {
 			return nil, fmt.Errorf("session: invalid scan open adapter")
@@ -71,15 +68,9 @@ func NewRuntimeScanSourceFactory(functions *function.Catalog, adapters []ScanOpe
 		if !ok || def.Kind != function.Table {
 			return nil, fmt.Errorf("session: scan open adapter references unknown/non-table function id %d", adapter.FunctionID)
 		}
-		bound[adapter.FunctionID] = adapter.Open
-		if adapter.OpenCount != nil {
-			counts[adapter.FunctionID] = adapter.OpenCount
-		}
-		if adapter.OpenStats != nil {
-			stats[adapter.FunctionID] = adapter.OpenStats
-		}
+		bound[adapter.FunctionID] = adapter
 	}
-	return &RuntimeScanSourceFactory{functions: functions, adapters: bound, counts: counts, stats: stats, internal: make(map[string]ScanOpenFunc)}, nil
+	return &RuntimeScanSourceFactory{functions: functions, adapters: bound, internal: make(map[string]ScanOpenFunc)}, nil
 }
 
 // WithInternalAdapters 返回带 statement-scoped virtual scan callback 的新 immutable registry。
@@ -93,11 +84,9 @@ func (f *RuntimeScanSourceFactory) WithInternalAdapters(adapters []InternalScanO
 	}
 	out := &RuntimeScanSourceFactory{
 		relationStats: f.relationStats,
-		functions: f.functions,
-		adapters:  make(map[function.ID]ScanOpenFunc, len(f.adapters)),
-		internal:  make(map[string]ScanOpenFunc, len(f.internal)+len(adapters)),
-		counts:    f.counts,
-		stats:     f.stats,
+		functions:     f.functions,
+		adapters:      make(map[function.ID]ScanOpenAdapter, len(f.adapters)),
+		internal:      make(map[string]ScanOpenFunc, len(f.internal)+len(adapters)),
 	}
 	for id, open := range f.adapters {
 		out.adapters[id] = open
@@ -118,6 +107,22 @@ func (f *RuntimeScanSourceFactory) WithInternalAdapters(adapters []InternalScanO
 	return out, nil
 }
 
+// OpenCountRows accepts only a complete physical predicate. Optimizer
+// pushdown candidates alone may omit residual expressions.
+func (f *RuntimeScanSourceFactory) OpenCountRows(ctx context.Context, spec planner.ScanSpec, predicate *binder.BoundExpression) (pipeline.Source, bool, error) {
+	if f == nil || f.functions == nil || predicate == nil || spec.Pushdown.Limit != 0 || spec.References > 1 {
+		return nil, false, nil
+	}
+	def, ok := f.functions.Lookup(strings.TrimSpace(spec.Function))
+	if !ok || def.Kind != function.Table || f.adapters[def.ID].OpenCountRows == nil {
+		return nil, false, nil
+	}
+	if spec.RelationID == "" || spec.Source == "" || spec.Fingerprint == "" {
+		return nil, false, fmt.Errorf("session: filtered count requires frozen scan identity")
+	}
+	return f.adapters[def.ID].OpenCountRows(ctx, cloneRuntimeScanSpec(spec), predicate)
+}
+
 func (f *RuntimeScanSourceFactory) OpenAggregateScan(ctx context.Context, spec planner.ScanSpec, aggregates []planner.AggregateSpec) (pipeline.Source, bool, error) {
 	if f == nil || f.functions == nil {
 		return nil, false, fmt.Errorf("session: uninitialized scan factory")
@@ -134,15 +139,15 @@ func (f *RuntimeScanSourceFactory) OpenAggregateScan(ctx context.Context, spec p
 	}
 	prepared := cloneRuntimeScanSpec(spec)
 	prepared.Function = def.Name
-	if len(aggregates) == 1 && f.counts[def.ID] != nil {
+	if len(aggregates) == 1 && f.adapters[def.ID].OpenCount != nil {
 		a := aggregates[0]
 		if function.ID(a.FunctionID) == function.CountID && !a.Distinct && len(a.Arguments) == 0 && a.Output.Type.ID == types.BigInt {
-			source, err := f.counts[def.ID](ctx, prepared)
+			source, err := f.adapters[def.ID].OpenCount(ctx, prepared)
 			return source, true, err
 		}
 	}
-	if f.stats[def.ID] != nil {
-		return f.stats[def.ID](ctx, prepared, aggregates)
+	if f.adapters[def.ID].OpenStats != nil {
+		return f.adapters[def.ID].OpenStats(ctx, prepared, aggregates)
 	}
 	return nil, false, nil
 }
@@ -188,7 +193,7 @@ func (f *RuntimeScanSourceFactory) Open(ctx context.Context, spec planner.ScanSp
 	if !ok || def.Kind != function.Table {
 		return nil, fmt.Errorf("session: runtime scan references unknown/non-table function %s", functionName)
 	}
-	open := f.adapters[def.ID]
+	open := f.adapters[def.ID].Open
 	if open == nil {
 		return nil, fmt.Errorf("session: no runtime scan adapter registered for table function %s", def.Name)
 	}

@@ -2,9 +2,11 @@ package parquet
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/steamwo/fssql/internal/core/memory"
@@ -12,6 +14,7 @@ import (
 	"github.com/steamwo/fssql/internal/core/vector"
 	formatscan "github.com/steamwo/fssql/internal/format/scan"
 	"github.com/steamwo/fssql/internal/storage/fileset"
+	"github.com/steamwo/fssql/internal/storage/vfs"
 )
 
 // RuntimeSourceConfig 描述 read_parquet runtime source；Pattern/Fingerprint 必须来自已绑定 ScanSpec。
@@ -75,6 +78,26 @@ type runtimePrepareFileFunc func(context.Context, fileset.FileSnapshot) (runtime
 // NewRuntimeSource 通过真实 bounded SourceBinder 建立 read_parquet runtime source。
 // 它先重新冻结 FileSet 并核对 fingerprint，再按访问顺序逐文件做 schema correctness gate。
 func NewRuntimeSource(ctx context.Context, cfg RuntimeSourceConfig) (*RuntimeSource, error) {
+	return openRuntimeSource(ctx, cfg, false)
+}
+
+var errResidualFilter = errors.New("parquet: filter requires residual evaluation")
+
+// NewFilteredCountRows returns zero-column batches for the normal parallel
+// COUNT(*) sink. Decline before opening any row group if a predicate is inexact.
+func NewFilteredCountRows(ctx context.Context, cfg RuntimeSourceConfig) (*RuntimeSource, bool, error) {
+	if cfg.Pushdown.Limit != 0 || len(cfg.Pushdown.Filters) == 0 {
+		return nil, false, nil
+	}
+	cfg.Pushdown.Projection = []int{cfg.Pushdown.Filters[0].ColumnIndex}
+	source, err := openRuntimeSource(ctx, cfg, true)
+	if errors.Is(err, errResidualFilter) {
+		return nil, false, nil
+	}
+	return source, err == nil, err
+}
+
+func openRuntimeSource(ctx context.Context, cfg RuntimeSourceConfig, countRows bool) (*RuntimeSource, error) {
 	if cfg.Binder == nil {
 		return nil, fmt.Errorf("parquet: runtime source requires SourceBinder")
 	}
@@ -117,6 +140,9 @@ func NewRuntimeSource(ctx context.Context, cfg RuntimeSourceConfig) (*RuntimeSou
 	baseTree := metadata[0].Footer.Schema
 	resolved := binding.Schema()
 	physicalPushdown := cfg.Pushdown
+	if countRows && len(binding.partitionFields) != 0 {
+		return nil, errResidualFilter
+	}
 	var partitionFilters []formatscan.IndexedFilter
 	if len(binding.partitionFields) != 0 {
 		physicalPushdown, partitionFilters = splitPartitionPushdown(cfg.Pushdown, len(binding.schema.Fields))
@@ -124,6 +150,19 @@ func NewRuntimeSource(ctx context.Context, cfg RuntimeSourceConfig) (*RuntimeSou
 	projectionIndexes, projectionNames, filters, err := resolveRuntimePushdown(binding.schema, physicalPushdown)
 	if err != nil {
 		return nil, err
+	}
+	if countRows {
+		if len(filters) != len(physicalPushdown.Filters) || len(projectionNames) == 0 {
+			return nil, errResidualFilter
+		}
+		for _, filter := range filters {
+			leaf := findFilterLeaf(baseTree, filter)
+			if leaf == nil || strings.TrimSpace(filter.Column) != filter.Column ||
+				schemaNodeForPath(baseTree, filter.Column) != leaf || compileScanFilter(leaf.Logical, filter) == nil {
+				return nil, errResidualFilter
+			}
+		}
+		projectionIndexes = nil // Cardinality-only batches have no columns to expand.
 	}
 	if len(projectionIndexes) != 0 {
 		for i := range binding.partitionFields {
@@ -154,11 +193,30 @@ func NewRuntimeSource(ctx context.Context, cfg RuntimeSourceConfig) (*RuntimeSou
 			return runtimePreparedFile{}, fmt.Errorf("parquet: runtime schema drift for %s: %w", file.URI.String(), err)
 		}
 		rowGroups := append([]RowGroup(nil), footer.Metadata.RowGroups...)
+		readAhead := file.URI.Scheme == "s3" && cfg.Pushdown.Limit == 0 && file.Identity.Stable()
+		parallel := false
+		if readAhead {
+			caps, err := binder.registry.EffectiveCapabilities(ctx, file.URI)
+			if err != nil {
+				return runtimePreparedFile{}, err
+			}
+			parallel = caps.Has(vfs.ParallelRandomRead)
+		}
 		values := partitionValues(file, binding.partitionFields)
 		return runtimePreparedFile{
 			rowGroups: rowGroups,
 			newScanner: func(rg RowGroup) (runtimeRowGroupScanner, error) {
 				scanner, err := NewRowGroupScanner(driver, file.URI, file.Identity, footer.Schema, rg, projectionNames, filters, binder.scope, binder.bm, batchSize)
+				if err == nil && readAhead {
+					scanner.configureScanReadAhead(parallel)
+				}
+				if countRows && err == nil {
+					if !scanner.skipped && len(scanner.filters) != len(filters) {
+						scanner.Close()
+						return nil, fmt.Errorf("parquet: filtered count lost a bound predicate")
+					}
+					scanner.countRows = true
+				}
 				if err != nil || len(values) == 0 {
 					return scanner, err
 				}

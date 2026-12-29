@@ -117,8 +117,12 @@ func (c *ColumnCursor) scalarPageInfo(header PageHeader) (int64, *Statistics, er
 }
 
 func (c *ColumnCursor) advanceSkippedPage(headerLen int, bodyLen, rows int64) {
-	c.releaseReadWindow()
 	c.offset += int64(headerLen) + bodyLen
+	// A dense filter window may already include the next header. Retain
+	// its suffix without fetching another speculative window after a miss.
+	if !c.filterReadAhead || len(c.windowBytes(c.offset)) == 0 {
+		c.releaseReadWindow()
+	}
 	c.pageOrdinal++
 	c.consumed += rows
 	c.metrics.PagesSkipped++
@@ -128,6 +132,11 @@ func (c *ColumnCursor) advanceSkippedPage(headerLen int, bodyLen, rows int64) {
 // pruneFilterPage is checked only at a scalar page boundary. It never invents
 // values for rejected rows: the scanner advances its physical row position too.
 func (c *ColumnCursor) pruneFilterPage(ctx context.Context, filter scan.Filter) (int64, int64, error) {
+	if c.scanReadAhead {
+		// The scanner proved that all pages must be read. The ordinary
+		// decoder still validates every page and applies the row predicates.
+		return 0, 0, nil
+	}
 	if !c.pruning {
 		c.pruning = true
 		c.releaseReadWindow()

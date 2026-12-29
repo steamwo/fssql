@@ -20,8 +20,7 @@ func (c *ColumnCursor) decompressPage(codec CompressionCodec, src []byte, expect
 	if c.decodeScratch == nil || c.decodeScratch.Len() != expected {
 		c.releaseDecodeScratch()
 		out, err := DecompressManaged(c.scope, c.bm, codec, src, expected)
-		if errors.Is(err, memory.ErrLimitExceeded) && c.readWindow != nil {
-			c.releaseReadWindow()
+		if errors.Is(err, memory.ErrLimitExceeded) && c.reclaimScanWindow() {
 			return DecompressManaged(c.scope, c.bm, codec, src, expected)
 		}
 		return out, err

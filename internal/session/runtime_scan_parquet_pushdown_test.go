@@ -1,6 +1,7 @@
 package session
 
 import (
+	"strconv"
 	"testing"
 	"time"
 
@@ -10,6 +11,20 @@ import (
 	"github.com/steamwo/fssql/internal/planner"
 	"github.com/steamwo/fssql/internal/sql/binder"
 )
+
+func TestParquetCountLiteralExactDoubleCast(t *testing.T) {
+	for _, n := range []int64{7936, -(1 << 53), 1 << 53, -(1 << 53) - 1, (1 << 53) + 1} {
+		t.Run(strconv.FormatInt(n, 10), func(t *testing.T) {
+			literal := &binder.BoundExpression{Kind: binder.BoundLiteral, Type: types.LogicalType{ID: types.BigInt}, Literal: strconv.FormatInt(n, 10)}
+			cast := &binder.BoundExpression{Kind: binder.BoundCast, Type: types.LogicalType{ID: types.Double}, Children: []*binder.BoundExpression{literal}}
+			got, ok := parquetCountLiteral(cast)
+			wantOK := n >= -(1<<53) && n <= 1<<53
+			if ok != wantOK || ok && (got.Type.ID != types.Double || got.Float64 != float64(n)) {
+				t.Fatalf("literal=%+v accepted=%v want accepted=%v", got, ok, wantOK)
+			}
+		})
+	}
+}
 
 func TestTranslateParquetPushdownFlattensSafeConjunctions(t *testing.T) {
 	columnID := &binder.BoundExpression{Kind: binder.BoundColumn, Type: types.LogicalType{ID: types.BigInt}, ColumnIndex: 0}

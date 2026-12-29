@@ -26,6 +26,12 @@ type AggregateScanSourceFactory interface {
 	OpenAggregateScan(context.Context, planner.ScanSpec, []planner.AggregateSpec) (pipeline.Source, bool, error)
 }
 
+// CountRowsSourceFactory returns batches with cardinality only. The normal
+// COUNT(*) operator still combines workers and handles empty input.
+type CountRowsSourceFactory interface {
+	OpenCountRows(context.Context, planner.ScanSpec, *binder.BoundExpression) (pipeline.Source, bool, error)
+}
+
 // DistinctFactory 把 generic PhysicalDistinct 映射为真实 blocking DISTINCT operator。
 type DistinctFactory interface {
 	OpenDistinct(context.Context, []planner.Column, planner.CardinalityEstimate) (blocking.Operator, error)
@@ -455,6 +461,11 @@ func (b *Builder) lowerAggregate(ctx context.Context, plan *planner.PhysicalPlan
 		}
 	}
 	if len(plan.GroupBy) == 0 {
+		if scan, predicate := filteredCountChild(plan); scan != nil {
+			if stage, accepted, err := b.lowerCountRows(ctx, plan, *scan, predicate); accepted || err != nil {
+				return stage, err
+			}
+		}
 		if scan, mapping, ok := aggregateScanChild(child); ok {
 			if sources, ok := b.Sources.(AggregateScanSourceFactory); ok {
 				aggregates := remapAggregateArguments(plan.Aggregates, mapping)
@@ -478,6 +489,59 @@ func (b *Builder) lowerAggregate(ctx context.Context, plan *planner.PhysicalPlan
 		return loweredStage{}, err
 	}
 	return b.lowerBlockingStage(ctx, plan.Children[0], operator, "aggregate")
+}
+
+func (b *Builder) lowerCountRows(ctx context.Context, plan *planner.PhysicalPlan, scan planner.ScanSpec, predicate *binder.BoundExpression) (loweredStage, bool, error) {
+	sources, ok := b.Sources.(CountRowsSourceFactory)
+	if !ok || b.Aggregates == nil {
+		return loweredStage{}, false, nil
+	}
+	source, accepted, err := sources.OpenCountRows(ctx, scan, predicate)
+	if err != nil || !accepted {
+		return loweredStage{}, false, err
+	}
+	if source == nil {
+		return loweredStage{}, false, fmt.Errorf("filtered count returned nil source")
+	}
+	fail := func(err error) (loweredStage, bool, error) {
+		if closer, ok := source.(pipeline.CloseableSource); ok {
+			err = errors.Join(err, closer.Close())
+		}
+		return loweredStage{}, false, err
+	}
+	operator, err := b.Aggregates.OpenAggregate(ctx, nil, nil, plan.Aggregates, plan.Estimate)
+	if err != nil {
+		return fail(err)
+	}
+	bridge, err := b.newBlockingBridge(operator)
+	if err != nil {
+		return fail(err)
+	}
+	stage := loweredStage{source: source, relationID: scan.RelationID}
+	return b.blockingStage(stage, operator, bridge, "filtered-count"), true, nil
+}
+
+func filteredCountChild(plan *planner.PhysicalPlan) (*planner.ScanSpec, *binder.BoundExpression) {
+	if len(plan.Aggregates) != 1 {
+		return nil, nil
+	}
+	a := plan.Aggregates[0]
+	if function.ID(a.FunctionID) != function.CountID || a.Distinct || len(a.Arguments) != 0 {
+		return nil, nil
+	}
+	child := plan.Children[0]
+	if child.Kind == planner.PhysicalProject && len(child.Children) == 1 {
+		for _, expr := range child.Projection {
+			if expr == nil || expr.Kind != binder.BoundColumn || expr.ColumnIndex < 0 || expr.ColumnIndex >= len(child.Children[0].Output) {
+				return nil, nil
+			}
+		}
+		child = child.Children[0]
+	}
+	if child.Kind != planner.PhysicalFilter || child.Predicate == nil || len(child.Children) != 1 || child.Children[0].Kind != planner.PhysicalScan {
+		return nil, nil
+	}
+	return child.Children[0].Scan, child.Predicate
 }
 
 // distinctCountChild recognizes the two-level global COUNT(DISTINCT x) plan:
@@ -592,13 +656,17 @@ func (b *Builder) lowerBlockingStage(ctx context.Context, child *planner.Physica
 	if err != nil {
 		return loweredStage{}, errors.Join(err, bridge.Close())
 	}
+	return b.blockingStage(childStage, operator, bridge, suffix), nil
+}
+
+func (b *Builder) blockingStage(childStage loweredStage, operator blocking.Operator, bridge *blocking.Bridge, suffix string) loweredStage {
 	childPipeline := b.pipelineForStage(childStage, materializerSink(operator, bridge))
 	childPipeline = materializerDependency(operator, bridge, childPipeline)
 	return loweredStage{
 		source:       bridge,
 		relationID:   childStage.relationID + ":" + suffix,
 		dependencies: []*pipeline.Pipeline{childPipeline},
-	}, nil
+	}
 }
 
 func directJoinAggregatePlan(plan *planner.PhysicalPlan) *planner.PhysicalPlan {

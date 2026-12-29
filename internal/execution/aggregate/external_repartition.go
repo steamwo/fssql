@@ -8,7 +8,20 @@ import (
 
 	"github.com/steamwo/fssql/internal/core/types"
 	"github.com/steamwo/fssql/internal/core/vector"
+	"github.com/steamwo/fssql/internal/semantics"
 )
+
+func (e *ExternalAggregate) scanSpillPage(data []byte, visit func([]byte, uint64) error) error {
+	if e.rawDistinctText() {
+		// An empty string is a valid key. NULLs were removed on write.
+		return scanAggregateRecords(data, 0, func(key []byte) error {
+			return visit(key, semantics.HashBytes(key))
+		})
+	}
+	return scanAggregateRecords(data, 12, func(rec []byte) error {
+		return visit(rec, binary.LittleEndian.Uint64(rec))
+	})
+}
 
 func (e *ExternalAggregate) repartitionPartition(ctx context.Context, input aggregatePartition, depth int) ([]aggregatePartition, error) {
 	if depth > e.cfg.MaxDepth {
@@ -33,8 +46,8 @@ func (e *ExternalAggregate) repartitionPartition(ctx context.Context, input aggr
 			release()
 			return nil, err
 		}
-		err = scanAggregateRecords(buf.Bytes(), func(rec []byte) error {
-			partition, err := e.radix.PartitionAtDepth(binary.LittleEndian.Uint64(rec[:8]), depth)
+		err = e.scanSpillPage(buf.Bytes(), func(rec []byte, hash uint64) error {
+			partition, err := e.radix.PartitionAtDepth(hash, depth)
 			if err != nil {
 				return err
 			}
@@ -103,7 +116,20 @@ func (e *ExternalAggregate) processPartition(ctx context.Context, part aggregate
 		if err != nil {
 			return err
 		}
-		err = scanAggregateRecords(buf.Bytes(), func(rec []byte) error {
+		err = e.scanSpillPage(buf.Bytes(), func(rec []byte, hash uint64) error {
+			if e.compactDistinct() {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				if e.rawDistinctText() {
+					return e.local.insertTextKey(rec, true, hash)
+				}
+				if len(rec)-8 < e.groupLayout.FixedWidth {
+					return errors.New("short distinct spill key")
+				}
+				_, err := e.local.findOrInsertEncoded(rec[8:], hash)
+				return err
+			}
 			return e.applyRecord(ctx, rec)
 		})
 		buf.Release()
@@ -131,7 +157,11 @@ func (e *ExternalAggregate) processPartition(ctx context.Context, part aggregate
 		}
 	}
 	if e.cfg.CountOnly {
-		e.counted += uint64(e.local.CountNonNullGroups())
+		if e.compactDistinct() {
+			e.counted += uint64(e.local.GroupCount()) // NULL keys were excluded before spilling.
+		} else {
+			e.counted += uint64(e.local.CountNonNullGroups())
+		}
 		return e.deletePartition(part)
 	}
 	if err := e.local.Emit(ctx, emit); err != nil {

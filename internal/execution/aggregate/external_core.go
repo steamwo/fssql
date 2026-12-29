@@ -89,26 +89,38 @@ func (w *aggregateSpillWriter) flush(ctx context.Context) error {
 	return nil
 }
 func (w *aggregateSpillWriter) append(ctx context.Context, record []byte) error {
-	if err := ctx.Err(); err != nil {
+	dst, err := w.reserveRecord(ctx, len(record))
+	if err != nil {
 		return err
 	}
-	need := 4 + len(record)
-	if w.used > 0 && w.used+need > len(w.data) {
+	copy(dst, record)
+	return nil
+}
+
+func (w *aggregateSpillWriter) reserveRecord(ctx context.Context, size int) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if size < 0 || size > math.MaxInt-4 || uint64(size) > math.MaxUint32 {
+		return nil, errors.New("aggregate spill record too large")
+	}
+	need := 4 + size
+	if w.used > 0 && need > len(w.data)-w.used {
 		if err := w.flush(ctx); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if need > len(w.data) {
 		if err := w.buf.Resize(need, nil); err != nil {
-			return err
+			return nil, err
 		}
 		w.data = w.buf.Bytes()
 	}
-	binary.LittleEndian.PutUint32(w.data[w.used:w.used+4], uint32(len(record)))
-	copy(w.data[w.used+4:w.used+need], record)
+	binary.LittleEndian.PutUint32(w.data[w.used:w.used+4], uint32(size))
+	dst := w.data[w.used+4 : w.used+need]
 	w.used += need
 	w.rows++
-	return nil
+	return dst, nil
 }
 func (w *aggregateSpillWriter) close(ctx context.Context) error {
 	if err := w.flush(ctx); err != nil {
@@ -213,6 +225,7 @@ func NewExternalAggregate(cfg ExternalConfig) (*ExternalAggregate, error) {
 	e.resetShardsToLocal()
 	return e, nil
 }
+
 // resetLocal 重建本地状态，并将至多 1/16 的算子预算用于可选分组缓存。
 func (e *ExternalAggregate) resetLocal() error {
 	a, err := NewHashAggregate(e.cfg.Scope, e.cfg.Buffers, e.cfg.InputTypes, e.cfg.GroupColumns, e.cfg.Specs, max(e.cfg.EstimatedGroups, 8))
@@ -288,6 +301,20 @@ func (e *ExternalAggregate) stateRecord(source *HashAggregate, group int, grow [
 	}
 	return rec, nil
 }
+
+// A fixed-width COUNT(DISTINCT) record needs only its hash and encoded key. The
+// outer page frame already stores the length. Keep the generic record for
+// narrow layouts so every frame still meets scanAggregateRecords' 12-byte minimum.
+func (e *ExternalAggregate) compactDistinct() bool {
+	return e.cfg.CountOnly && len(e.bound) == 0 && len(e.groupTypes) == 1 && e.groupLayout.FixedWidth >= 4
+}
+
+// A non-null string is completely described by the page frame. Recompute
+// the hash on replay instead of storing it and the row descriptor.
+func (e *ExternalAggregate) rawDistinctText() bool {
+	return e.compactDistinct() && e.groupTypes[0].ID == types.Varchar
+}
+
 func (e *ExternalAggregate) spillAggregate(ctx context.Context, source *HashAggregate) error {
 	if source == nil || source.GroupCount() == 0 {
 		return nil
@@ -303,6 +330,7 @@ func (e *ExternalAggregate) spillAggregate(ctx context.Context, source *HashAggr
 		}
 	}
 	reader := source.groups.BorrowRowReader()
+	compact, rawText := e.compactDistinct(), e.rawDistinctText()
 	for g := 0; g < source.GroupCount(); g++ {
 		if g&255 == 0 {
 			if err := ctx.Err(); err != nil {
@@ -311,6 +339,9 @@ func (e *ExternalAggregate) spillAggregate(ctx context.Context, source *HashAggr
 			}
 		}
 		row := reader(g)
+		if compact && e.groupLayout.IsNull(row, 0) {
+			continue
+		}
 		hash, err := e.groupLayout.HashRow(row)
 		if err != nil {
 			release()
@@ -325,6 +356,27 @@ func (e *ExternalAggregate) spillAggregate(ctx context.Context, source *HashAggr
 				return err
 			}
 			writers[partition] = w
+		}
+		if rawText {
+			key, _, err := e.groupLayout.ColumnData(row, 0)
+			if err == nil {
+				err = w.append(ctx, key)
+			}
+			if err != nil {
+				release()
+				return err
+			}
+			continue
+		}
+		if compact {
+			rec, err := w.reserveRecord(ctx, 8+len(row))
+			if err != nil {
+				release()
+				return err
+			}
+			binary.LittleEndian.PutUint64(rec, hash)
+			copy(rec[8:], row)
+			continue
 		}
 		rec, err := e.stateRecord(source, g, row, hash)
 		if err != nil {

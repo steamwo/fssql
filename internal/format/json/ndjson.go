@@ -18,6 +18,11 @@ const defaultNDJSONRangeBytes int64 = 4 << 20
 const defaultNDJSONSerialRangeBytes int64 = 1 << 20
 
 func FrameNDJSON(input []byte, final bool, maxRecords int) (records [][]byte, consumed int, err error) {
+	return frameNDJSONInto(nil, input, final, maxRecords)
+}
+
+func frameNDJSONInto(records [][]byte, input []byte, final bool, maxRecords int) ([][]byte, int, error) {
+	consumed := 0
 	if maxRecords <= 0 {
 		maxRecords = vector.DefaultVectorSize
 	}
@@ -160,7 +165,9 @@ type ndjsonJob struct {
 	file           fileset.FileSnapshot
 	offset, length int64
 	serial         bool
-	readHint       int64 // readHint 记录一个 batch 实际消费的字节数，避免串行窗口重复读取未消费尾部。
+	window         *memory.Buffer // Owned by the claimed job or its queued continuation, never both.
+	start          int
+	decoder        *recordBatchDecoder
 }
 type NDJSONSource struct {
 	registry         *vfs.Registry
@@ -174,6 +181,7 @@ type NDJSONSource struct {
 	jobs             []ndjsonJob
 	remainders       []ndjsonJob // LIFO continuation jobs, separate from unclaimed files.
 	failed           error
+	closed           bool
 	serialMu         sync.Mutex
 }
 
@@ -215,24 +223,30 @@ func (s *NDJSONSource) planFile(ctx context.Context, file fileset.FileSnapshot, 
 		return []ndjsonJob{{file: file, length: file.Size, serial: serial}}, nil
 	}
 	var offsets []int64
-	for base := target; base < file.Size; base += target {
+	for base := target; base < file.Size; {
 		length := target
-		if base+length > file.Size {
+		if length > file.Size-base {
 			length = file.Size - base
 		}
-		res, err := s.read(ctx, file, base, length)
-		if err != nil {
-			return nil, err
+		// Most lines end near the split. Avoid reading the entire range twice.
+		for pos, step := int64(0), int64(4096); pos < length; step = min(2*step, defaultNDJSONSerialRangeBytes) {
+			n := min(step, length-pos)
+			res, err := s.read(ctx, file, base+pos, n)
+			if err != nil {
+				return nil, err
+			}
+			rel, ok := FirstNDJSONBoundary(res.Buffer.Bytes())
+			res.Buffer.Release()
+			if ok {
+				abs := base + pos + int64(rel)
+				if abs < file.Size {
+					offsets = append(offsets, abs)
+				}
+				break
+			}
+			pos += n
 		}
-		rel, ok := FirstNDJSONBoundary(res.Buffer.Bytes())
-		res.Buffer.Release()
-		if !ok {
-			continue
-		}
-		abs := base + int64(rel)
-		if abs < file.Size && (len(offsets) == 0 || abs > offsets[len(offsets)-1]) {
-			offsets = append(offsets, abs)
-		}
+		base += length
 	}
 	if len(offsets) == 0 {
 		return []ndjsonJob{{file: file, length: file.Size, serial: true}}, nil
@@ -255,7 +269,18 @@ func (s *NDJSONSource) read(ctx context.Context, file fileset.FileSnapshot, off,
 	if err != nil {
 		return vfs.RangeResult{}, err
 	}
-	return vfs.ReadInputRange(ctx, d.ReadRange, vfs.RangeRequest{URI: file.URI, Offset: off, Length: n, Expected: &file.Identity, Tag: memory.TagReadAhead}, s.scope, s.bm)
+	res, err := vfs.ReadInputRange(ctx, d.ReadRange, vfs.RangeRequest{URI: file.URI, Offset: off, Length: n, Expected: &file.Identity, Tag: memory.TagReadAhead}, s.scope, s.bm)
+	if err != nil {
+		return res, err
+	}
+	if res.Buffer == nil {
+		return vfs.RangeResult{}, fmt.Errorf("ndjson: missing range buffer at %d", off)
+	}
+	if got := int64(res.Buffer.Len()); got != n {
+		res.Buffer.Release()
+		return vfs.RangeResult{}, fmt.Errorf("ndjson: range at %d returned %d bytes, expected %d", off, got, n)
+	}
+	return res, nil
 }
 func (s *NDJSONSource) take() (ndjsonJob, bool, error) {
 	s.mu.Lock()
@@ -278,19 +303,35 @@ func (s *NDJSONSource) take() (ndjsonJob, bool, error) {
 	return j, true, nil
 }
 func (s *NDJSONSource) pushFront(j ndjsonJob) {
-	if j.length <= 0 {
-		return
-	}
 	s.mu.Lock()
-	if s.failed == nil {
+	if j.length > 0 && s.failed == nil && !s.closed {
 		s.remainders = append(s.remainders, j)
+	} else {
+		j.release()
 	}
 	s.mu.Unlock()
 }
+func (j *ndjsonJob) release() {
+	if j.window != nil {
+		j.window.Release()
+		j.window = nil
+	}
+	if j.decoder != nil {
+		j.decoder.close()
+	}
+}
+func (s *NDJSONSource) Close() error {
+	s.fail(nil)
+	return nil
+}
 func (s *NDJSONSource) fail(err error) {
 	s.mu.Lock()
+	s.closed = true
 	if s.failed == nil {
 		s.failed = err
+	}
+	for i := range s.remainders {
+		s.remainders[i].release()
 	}
 	s.jobs = nil
 	s.remainders = nil
@@ -299,6 +340,7 @@ func (s *NDJSONSource) fail(err error) {
 func (s *NDJSONSource) Next(ctx context.Context) (*vector.DataChunk, bool, error) {
 	for {
 		if err := ctx.Err(); err != nil {
+			s.fail(err)
 			return nil, false, err
 		}
 		j, ok, err := s.take()
@@ -331,80 +373,79 @@ func (s *NDJSONSource) Next(ctx context.Context) (*vector.DataChunk, bool, error
 	}
 }
 
-// runJob bounds serial reads even when a logical job spans an entire object.
-// FrameNDJSON leaves an incomplete trailing line unconsumed, so the next job
-// resumes from the last complete newline without retaining source-owned buffers.
+// Only a full batch can leave more complete records in the same window.
+// Otherwise resume at the partial line, growing the window for oversized lines.
 func (s *NDJSONSource) runJob(ctx context.Context, j ndjsonJob) (*vector.DataChunk, *ndjsonJob, error) {
-	readLength := j.length
-	if j.serial {
-		hint := j.readHint
-		if hint <= 0 || hint > s.serialRangeBytes {
-			hint = s.serialRangeBytes
-		}
-		if readLength > hint {
-			readLength = hint
-		}
+	defer j.release()
+	if j.decoder == nil {
+		j.decoder = &recordBatchDecoder{}
 	}
+	readLength := min(j.length, s.serialRangeBytes)
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, nil, err
 		}
-		res, err := s.read(ctx, j.file, j.offset, readLength)
-		if err != nil {
-			return nil, nil, err
-		}
-		final := readLength == j.length
-		data := res.Buffer.Bytes()
-		prefixConsumed := 0
-		if j.offset == 0 {
-			data, prefixConsumed = trimNDJSONUTF8BOM(data)
-		}
-		records, consumed, frameErr := FrameNDJSON(data, final, vector.DefaultVectorSize)
-		if frameErr != nil {
-			res.Buffer.Release()
-			return nil, nil, frameErr
-		}
-		if consumed < 0 || consumed > len(data) {
-			res.Buffer.Release()
-			return nil, nil, fmt.Errorf("json: NDJSON framer consumed invalid byte count %d of %d", consumed, len(data))
-		}
-		if consumed == 0 && !final {
-			res.Buffer.Release()
-			readLength = growNDJSONSerialWindow(readLength, j.length)
-			continue
-		}
-		nextOffset := j.offset + int64(prefixConsumed+consumed)
-		endOffset := j.offset + j.length
-		var rem *ndjsonJob
-		if nextOffset < endOffset {
-			r := j
-			r.offset = nextOffset
-			r.length = endOffset - nextOffset
-			r.readHint = nextNDJSONSerialReadHint(consumed, len(records), s.serialRangeBytes)
-			rem = &r
-		}
-		if len(records) == 0 {
-			res.Buffer.Release()
-			return nil, rem, nil
-		}
-		if s.countOnly && !s.binding.strictSchema {
-			err := validateCountRecords(ctx, records, s.binding.schema.Fields, s.scope, s.bm)
-			res.Buffer.Release()
+		if j.window == nil {
+			res, err := s.read(ctx, j.file, j.offset, readLength)
 			if err != nil {
 				return nil, nil, err
 			}
-			return &vector.DataChunk{Cardinality: len(records)}, rem, nil
+			j.window = res.Buffer
 		}
-		chunk, err := decodeRecordsWithPolicy(records, s.binding.schema.Fields, s.projection, s.scope, s.bm, recordDecodePolicy{
-			preserveWholeNumbers: !s.binding.explicit || s.binding.strictSchema,
-			strictSchema:         s.binding.strictSchema,
-			validateOnly:         s.countOnly && s.binding.strictSchema,
-		})
-		res.Buffer.Release()
+		data := j.window.Bytes()[j.start:]
+		final := int64(len(data)) == j.length
+		prefix := 0
+		if j.offset == 0 {
+			data, prefix = trimNDJSONUTF8BOM(data)
+		}
+		records, consumed, err := frameNDJSONInto(j.decoder.records[:0], data, final, vector.DefaultVectorSize)
 		if err != nil {
 			return nil, nil, err
 		}
-		return chunk, rem, nil
+		if consumed == 0 && !final {
+			// A cached tail may contain only a partial line.
+			if j.start == 0 {
+				readLength = growNDJSONSerialWindow(readLength, j.length)
+			}
+			j.window.Release()
+			j.window, j.start = nil, 0
+			j.decoder.close()
+			continue
+		}
+		var chunk *vector.DataChunk
+		if len(records) != 0 {
+			if s.countOnly && !s.binding.strictSchema {
+				err = j.decoder.validate(ctx, records, s.binding.schema.Fields, s.scope, s.bm)
+				chunk = &vector.DataChunk{Cardinality: len(records)}
+			} else {
+				chunk, err = j.decoder.decode(records, s.binding.schema.Fields, s.projection, s.scope, s.bm, recordDecodePolicy{
+					preserveWholeNumbers: !s.binding.explicit || s.binding.strictSchema,
+					strictSchema:         s.binding.strictSchema,
+					validateOnly:         s.countOnly && s.binding.strictSchema,
+				})
+			}
+			if err != nil {
+				return nil, nil, err
+			}
+		}
+		used := prefix + consumed
+		if int64(used) == j.length {
+			return chunk, nil, nil
+		}
+		clear(records)
+		j.decoder.records = records[:0]
+		if len(records) < vector.DefaultVectorSize || consumed == len(data) {
+			j.window.Release()
+			j.window, j.start = nil, 0
+			j.decoder.close()
+		} else {
+			j.start += used
+		}
+		rem := j
+		rem.offset += int64(used)
+		rem.length -= int64(used)
+		j.window, j.decoder = nil, nil
+		return chunk, &rem, nil
 	}
 }
 
@@ -415,21 +456,6 @@ func trimNDJSONUTF8BOM(data []byte) ([]byte, int) {
 		return data[3:], 3
 	}
 	return data, 0
-}
-
-// nextNDJSONSerialReadHint 让下一个窗口接近一个 batch 的实际字节数，避免重复读取尾部。
-func nextNDJSONSerialReadHint(consumed, records int, limit int64) int64 {
-	if consumed <= 0 || records <= 0 {
-		return 0
-	}
-	target := int64(consumed) * int64(vector.DefaultVectorSize) / int64(records)
-	if target < 1 {
-		target = 1
-	}
-	if target > limit {
-		target = limit
-	}
-	return target
 }
 
 func growNDJSONSerialWindow(current, remaining int64) int64 {

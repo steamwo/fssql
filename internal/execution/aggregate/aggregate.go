@@ -466,6 +466,9 @@ func (a *HashAggregate) Consume(ctx context.Context, chunk *vector.DataChunk) er
 	if handled, err := a.consumeSmallFlatDistinct(ctx, projected); handled || err != nil {
 		return err
 	}
+	if handled, err := a.consumeTextDistinct(ctx, projected); handled || err != nil {
+		return err
+	}
 	if len(projected.Columns) == 1 && projected.Columns[0].Kind == vector.Dictionary {
 		if handled, err := a.consumeDictionaryCounts(ctx, projected); handled {
 			return err

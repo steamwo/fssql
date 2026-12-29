@@ -21,36 +21,34 @@ type vectorPlan struct {
 	children []*vectorPlan
 }
 
-func newPlan(t types.LogicalType) (*vectorPlan, error) {
-	p := &vectorPlan{typ: t, selected: true}
+func initPlan(p *vectorPlan, t types.LogicalType) error {
+	p.typ, p.selected = t, true
 	switch t.ID {
 	case types.Struct:
 		p.children = make([]*vectorPlan, len(t.Fields))
 		for i, f := range t.Fields {
-			c, err := newPlan(f.Type)
-			if err != nil {
-				return nil, err
+			p.children[i] = &vectorPlan{}
+			if err := initPlan(p.children[i], f.Type); err != nil {
+				return err
 			}
-			p.children[i] = c
 		}
 	case types.List:
 		if t.Child == nil {
-			return nil, fmt.Errorf("json: LIST has nil child")
+			return fmt.Errorf("json: LIST has nil child")
 		}
-		c, err := newPlan(*t.Child)
-		if err != nil {
-			return nil, err
-		}
-		p.children = []*vectorPlan{c}
+		p.children = []*vectorPlan{{}}
+		return initPlan(p.children[0], *t.Child)
 	}
-	return p, nil
+	return nil
 }
 func setInstances(p *vectorPlan, n int) {
 	p.count = n
-	if p.typ.ID == types.Struct {
-		for _, c := range p.children {
-			setInstances(c, n)
-		}
+	p.next = 0
+	if p.typ.ID == types.List {
+		n = 0 // Children are counted from this batch, including nested LISTs.
+	}
+	for _, c := range p.children {
+		setInstances(c, n)
 	}
 }
 func addInstance(p *vectorPlan) {
@@ -59,12 +57,6 @@ func addInstance(p *vectorPlan) {
 		for _, c := range p.children {
 			addInstance(c)
 		}
-	}
-}
-func resetNext(p *vectorPlan) {
-	p.next = 0
-	for _, c := range p.children {
-		resetNext(c)
 	}
 }
 
@@ -249,6 +241,61 @@ func DecodeRecords(records [][]byte, schema []types.StructField, projection Proj
 }
 
 func decodeRecordsWithPolicy(records [][]byte, schema []types.StructField, projection ProjectedPathSet, scope *memory.Scope, bm *memory.BufferManager, policy recordDecodePolicy) (*vector.DataChunk, error) {
+	var batch recordBatchDecoder
+	defer batch.close()
+	return batch.decode(records, schema, projection, scope, bm, policy)
+}
+
+// One scan cursor owns a fixed schema, projection and policy. Plans contain
+// counters only, never references to vectors returned to the consumer.
+type recordBatchDecoder struct {
+	records    [][]byte
+	plans      []vectorPlan
+	needsCount bool
+	decoder    *typedDecoder
+}
+
+func (b *recordBatchDecoder) close() {
+	if b.decoder != nil {
+		b.decoder.close()
+		b.decoder = nil
+	}
+}
+
+func (b *recordBatchDecoder) prepare(schema []types.StructField, projection ProjectedPathSet, scope *memory.Scope, bm *memory.BufferManager, policy recordDecodePolicy, rows int) error {
+	if b.plans == nil && !policy.validateOnly {
+		plans := make([]vectorPlan, len(schema))
+		for i, f := range schema {
+			if err := initPlan(&plans[i], f.Type); err != nil {
+				return err
+			}
+			selectPlan(&plans[i], projection, []string{f.Name})
+			if projectedList(f.Type, projection, []string{f.Name}) {
+				b.needsCount = true
+			}
+		}
+		b.plans = plans
+	}
+	for i := range b.plans {
+		setInstances(&b.plans[i], rows)
+	}
+	if b.decoder == nil {
+		d, err := newTypedDecoder(scope, bm)
+		if err != nil {
+			return err
+		}
+		if err := d.indexFields(schema, scope); err != nil {
+			d.close()
+			return err
+		}
+		d.recordSeen = make([]bool, len(schema))
+		d.policy = policy
+		b.decoder = d
+	}
+	return nil
+}
+
+func (b *recordBatchDecoder) decode(records [][]byte, schema []types.StructField, projection ProjectedPathSet, scope *memory.Scope, bm *memory.BufferManager, policy recordDecodePolicy) (*vector.DataChunk, error) {
 	if scope == nil || bm == nil {
 		return nil, fmt.Errorf("json: managed memory required")
 	}
@@ -261,33 +308,10 @@ func decodeRecordsWithPolicy(records [][]byte, schema []types.StructField, proje
 	if policy.validateOnly && !policy.strictSchema {
 		return nil, fmt.Errorf("json: validation-only payload requires strict schema")
 	}
-	var plans []*vectorPlan
-	needsCount := false
-	if !policy.validateOnly {
-		plans = make([]*vectorPlan, len(schema))
-		for i, f := range schema {
-			p, err := newPlan(f.Type)
-			if err != nil {
-				return nil, err
-			}
-			setInstances(p, len(records))
-			selectPlan(p, projection, []string{f.Name})
-			plans[i] = p
-			if projectedList(f.Type, projection, []string{f.Name}) {
-				needsCount = true
-			}
-		}
-	}
-	d, err := newTypedDecoder(scope, bm)
-	if err != nil {
+	if err := b.prepare(schema, projection, scope, bm, policy, len(records)); err != nil {
 		return nil, err
 	}
-	defer d.close()
-	d.policy = policy
-	if err := d.indexFields(schema, scope); err != nil {
-		return nil, err
-	}
-	d.recordSeen = make([]bool, len(schema))
+	d, plans := b.decoder, b.plans
 	if policy.validateOnly {
 		for _, rec := range records {
 			if err := d.decodeRecord(rec, 0, schema, nil, nil); err != nil {
@@ -298,7 +322,7 @@ func decodeRecordsWithPolicy(records [][]byte, schema []types.StructField, proje
 	}
 	// Scalar/STRUCT vectors already have an exact row count. Only a selected
 	// LIST needs an element-count pass before managed child-vector allocation.
-	if needsCount {
+	if b.needsCount {
 		for _, rec := range records {
 			if err := d.countRecord(rec, schema, plans); err != nil {
 				return nil, err
@@ -306,7 +330,8 @@ func decodeRecordsWithPolicy(records [][]byte, schema []types.StructField, proje
 		}
 	}
 	cols := make([]*vector.Vector, 0, len(plans))
-	for _, p := range plans {
+	for i := range plans {
+		p := &plans[i]
 		var v *vector.Vector
 		var err error
 		if p.selected {
@@ -329,9 +354,6 @@ func decodeRecordsWithPolicy(records [][]byte, schema []types.StructField, proje
 		}
 		return nil, err
 	}
-	for _, p := range plans {
-		resetNext(p)
-	}
 	for row, rec := range records {
 		if err := d.decodeRecord(rec, row, schema, plans, chunk.Columns); err != nil {
 			chunk.Release()
@@ -341,7 +363,7 @@ func decodeRecordsWithPolicy(records [][]byte, schema []types.StructField, proje
 	return chunk, nil
 }
 
-func (d *typedDecoder) countRecord(rec []byte, schema []types.StructField, plans []*vectorPlan) error {
+func (d *typedDecoder) countRecord(rec []byte, schema []types.StructField, plans []vectorPlan) error {
 	t := NewTokenizer(rec)
 	first, err := t.Next()
 	if err != nil {
@@ -386,7 +408,7 @@ func (d *typedDecoder) countRecord(rec []byte, schema []types.StructField, plans
 			}
 			seen[idx] = true
 			if plans[idx].selected {
-				if err := d.countValue(t, value, schema[idx].Type, plans[idx], 1); err != nil {
+				if err := d.countValue(t, value, schema[idx].Type, &plans[idx], 1); err != nil {
 					return err
 				}
 			} else if err := SkipValue(t, value); err != nil {
@@ -517,7 +539,7 @@ func (d *typedDecoder) countValue(t *Tokenizer, first Token, typ types.LogicalTy
 	}
 }
 
-func (d *typedDecoder) decodeRecord(rec []byte, row int, schema []types.StructField, plans []*vectorPlan, cols []*vector.Vector) error {
+func (d *typedDecoder) decodeRecord(rec []byte, row int, schema []types.StructField, plans []vectorPlan, cols []*vector.Vector) error {
 	t := NewTokenizer(rec)
 	first, err := t.Next()
 	if err != nil {
@@ -566,7 +588,7 @@ func (d *typedDecoder) decodeRecord(rec []byte, row int, schema []types.StructFi
 				var plan *vectorPlan
 				var dst *vector.Vector
 				if selected {
-					plan, dst = plans[idx], cols[idx]
+					plan, dst = &plans[idx], cols[idx]
 				}
 				if err := d.decodeValue(t, value, schema[idx].Type, plan, dst, row, 1); err != nil {
 					return fmt.Errorf("json: field %s: %w", schema[idx].Name, err)

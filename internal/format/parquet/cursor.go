@@ -79,7 +79,10 @@ type ColumnCursor struct {
 	pending         ColumnEntry
 	hasPending      bool
 	dictionary      *vector.Vector
+	stringCache     *vector.StringVectorCache
 	readWindow      *memory.Buffer
+	scanReadAhead   bool // Only for continuous, unlimited S3 scans.
+	filterReadAhead bool // Allow larger windows after consecutive accepted pages.
 	copyPrefetch    *compressedPrefetch
 	windowAt        int64
 	pruning         bool // predicate cursors must decide before reading each body
@@ -129,6 +132,10 @@ func (c *ColumnCursor) Close() {
 		return
 	}
 	c.closed = true
+	if c.stringCache != nil {
+		c.stringCache.Close()
+		c.stringCache = nil
+	}
 	if c.copyPrefetch != nil {
 		c.copyPrefetch.close()
 		c.copyPrefetch = nil
@@ -645,9 +652,14 @@ func (c *ColumnCursor) ReadScalar(ctx context.Context, rows int) (*vector.Vector
 	if out, handled, err := c.readOwnedDictionaryBatch(ctx, rows); handled || err != nil {
 		return out, err
 	}
-	out, err := vector.NewFlat(c.scope, c.bm, c.leaf.Logical, rows)
-	if errors.Is(err, memory.ErrLimitExceeded) && c.readWindow != nil {
-		c.releaseReadWindow()
+	var out *vector.Vector
+	var err error
+	if c.stringCache != nil {
+		out, err = c.stringCache.NewFlat(rows)
+	} else {
+		out, err = vector.NewFlat(c.scope, c.bm, c.leaf.Logical, rows)
+	}
+	if errors.Is(err, memory.ErrLimitExceeded) && c.reclaimScanWindow() {
 		out, err = vector.NewFlat(c.scope, c.bm, c.leaf.Logical, rows)
 	}
 	if err != nil {

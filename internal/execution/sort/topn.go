@@ -1,6 +1,7 @@
 package sort
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -283,8 +284,17 @@ func (t *TopN) Consume(ctx context.Context, c *vector.DataChunk) error {
 	firstKey := t.cfg.Keys[0]
 	firstView, fixedFirst := c.Columns[firstKey.Column].BorrowFixedWidth()
 	firstBytes, bytesFirst := c.Columns[firstKey.Column].BorrowBytes()
-	var threshold, firstData []byte
-	var firstValid bool
+	// A text tie can be resolved without reacquiring the vector or its heap.
+	// Read the second threshold only on the first tie at each heap root.
+	var secondView vector.BytesView
+	var secondKey Key
+	var secondBytes bool
+	if len(t.cfg.Keys) >= 2 {
+		secondKey = t.cfg.Keys[1]
+		secondView, secondBytes = c.Columns[secondKey.Column].BorrowBytes()
+	}
+	var threshold, firstData, secondData []byte
+	var firstValid, secondValid, secondReady bool
 	for r := 0; r < c.Cardinality; r++ {
 		t.nextRow = r
 		if err := ctx.Err(); err != nil {
@@ -313,8 +323,28 @@ func (t *TopN) Consume(ctx context.Context, c *vector.DataChunk) error {
 				} else {
 					data, valid = firstBytes.Value(r)
 				}
-				cmp, err = compareFixedInputKey(t.cfg.InputTypes[firstKey.Column], firstKey, data, valid, firstData, firstValid)
-				if err == nil && cmp == 0 {
+				if bytesFirst && valid && firstValid {
+					cmp = bytes.Compare(data, firstData)
+					if firstKey.Desc {
+						cmp = -cmp
+					}
+				} else {
+					cmp, err = compareFixedInputKey(t.cfg.InputTypes[firstKey.Column], firstKey, data, valid, firstData, firstValid)
+				}
+				if err == nil && cmp == 0 && secondBytes {
+					if !secondReady {
+						secondData, secondValid, err = t.layout.ColumnData(threshold, secondKey.Column)
+						if err != nil {
+							return err
+						}
+						secondReady = true
+					}
+					data, valid = secondView.Value(r)
+					cmp, err = compareFixedInputKey(t.cfg.InputTypes[secondKey.Column], secondKey, data, valid, secondData, secondValid)
+					if err == nil && cmp == 0 && len(t.cfg.Keys) > 2 {
+						cmp, err = compareInputRow(t.layout, t.cfg.Keys[2:], c, r, threshold)
+					}
+				} else if err == nil && cmp == 0 && len(t.cfg.Keys) > 1 {
 					cmp, err = compareInputRow(t.layout, t.cfg.Keys[1:], c, r, threshold)
 				}
 			} else {
@@ -366,6 +396,7 @@ func (t *TopN) Consume(ctx context.Context, c *vector.DataChunk) error {
 		if err := t.down(0); err != nil {
 			return err
 		}
+		secondReady = false
 		threshold = nil // Heap replacement changes both the root and its payload.
 	}
 	t.nextRow = c.Cardinality

@@ -85,3 +85,37 @@ func TestTopNBorrowedStringThreshold(t *testing.T) {
 		}
 	}
 }
+
+func TestTopNTextTieThreshold(t *testing.T) {
+	h, cleanup := newSortHarness(t, 8<<20)
+	defer cleanup()
+	top, err := NewTopN(TopNConfig{InputTypes: varcharTopTypes(), Keys: []Key{
+		{Column: 0, Desc: true}, {Column: 2, NullsFirst: true}, {Column: 1, Desc: true},
+	}, N: 4, MemoryBudget: 64 << 10, Scope: h.scope, Buffers: h.bm})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer top.Release()
+	for batch := 0; batch < 2; batch++ {
+		rows := make([]varcharTopRow, 32)
+		for i := range rows {
+			rows[i] = varcharTopRow{key: "same", id: int64(batch*32 + i), payload: strings.Repeat("x", 40)}
+		}
+		c := varcharTopChunk(t, h, rows)
+		c.Columns[2].SetNull(0)
+		err := top.Consume(context.Background(), c)
+		c.Release()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := collectVarcharTop(t, top)
+	if len(got) != 4 {
+		t.Fatal(got)
+	}
+	for i, id := range []int64{32, 0, 63, 62} {
+		if got[i].id != id {
+			t.Fatal(got)
+		}
+	}
+}

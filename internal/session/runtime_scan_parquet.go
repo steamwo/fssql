@@ -23,6 +23,19 @@ func NewParquetScanOpenAdapter(sourceBinder *parquet.SourceBinder) (ScanOpenAdap
 	}
 	return ScanOpenAdapter{
 		FunctionID: function.ReadParquetID,
+		OpenCountRows: func(ctx context.Context, spec planner.ScanSpec, predicate *binder.BoundExpression) (pipeline.Source, bool, error) {
+			var pushdown formatscan.Pushdown
+			if !appendExactParquetFilters(&pushdown.Filters, predicate) {
+				return nil, false, nil
+			}
+			source, ok, err := parquet.NewFilteredCountRows(ctx, parquet.RuntimeSourceConfig{
+				Binder: sourceBinder, Pattern: spec.Source, ExpectedFingerprint: string(spec.Fingerprint), Pushdown: pushdown,
+			})
+			if !ok {
+				return nil, false, err
+			}
+			return source, true, nil
+		},
 		OpenCount: func(ctx context.Context, spec planner.ScanSpec) (pipeline.Source, error) {
 			return parquet.NewMetadataCountSource(ctx, parquet.RuntimeSourceConfig{
 				Binder: sourceBinder, Pattern: spec.Source, ExpectedFingerprint: string(spec.Fingerprint),
@@ -69,6 +82,45 @@ func NewParquetScanOpenAdapter(sourceBinder *parquet.SourceBinder) (ScanOpenAdap
 	}, nil
 }
 
+// Unlike pruning candidates, every leaf of the physical predicate must be
+// evaluated. In particular an unsupported AND branch cannot be discarded.
+func appendExactParquetFilters(out *[]formatscan.IndexedFilter, expression *binder.BoundExpression) bool {
+	if expression == nil {
+		return false
+	}
+	if expression.Kind == binder.BoundBinary && strings.EqualFold(expression.Op, "AND") && len(expression.Children) == 2 {
+		return appendExactParquetFilters(out, expression.Children[0]) && appendExactParquetFilters(out, expression.Children[1])
+	}
+	filter, ok := parquetFilterWithLiteral(expression, parquetCountLiteral)
+	if !ok || filter.Value.Null {
+		return false
+	}
+	switch filter.Value.Type.ID {
+	case types.TimestampType, types.DateType, types.Float:
+		// Keep temporal conversion and single-precision rounding in the executor.
+		return false
+	}
+	*out = append(*out, filter)
+	return true
+}
+
+func parquetCountLiteral(expression *binder.BoundExpression) (formatscan.Literal, bool) {
+	// The binder promotes integer literals in DOUBLE comparisons. Accept
+	// only individually exact constants, never strip a BIGINT column cast.
+	if expression != nil && expression.Kind == binder.BoundCast && expression.Type.ID == types.Double && len(expression.Children) == 1 {
+		child := expression.Children[0]
+		if child != nil && child.Kind == binder.BoundLiteral &&
+			(child.Type.ID == types.BigInt || child.Type.ID == types.Integer) && !child.Type.IsUnsignedInteger() {
+			n, err := strconv.ParseInt(child.Literal, 10, 64)
+			if err != nil || n < -(1<<53) || n > 1<<53 {
+				return formatscan.Literal{}, false
+			}
+			return formatscan.Literal{Type: expression.Type, Float64: float64(n)}, true
+		}
+	}
+	return parquetLiteral(expression)
+}
+
 // translateParquetPushdown keeps the planner/format boundary generic. Projection
 // and LIMIT are already structural candidates; filters are lowered only when a
 // conjunction leaf can be proven equivalent to one metadata comparison. Every
@@ -99,6 +151,10 @@ func appendParquetFilterConjuncts(out *[]formatscan.IndexedFilter, expression *b
 }
 
 func parquetFilterConjunct(expression *binder.BoundExpression) (formatscan.IndexedFilter, bool) {
+	return parquetFilterWithLiteral(expression, parquetLiteral)
+}
+
+func parquetFilterWithLiteral(expression *binder.BoundExpression, parseLiteral func(*binder.BoundExpression) (formatscan.Literal, bool)) (formatscan.IndexedFilter, bool) {
 	if expression == nil {
 		return formatscan.IndexedFilter{}, false
 	}
@@ -123,14 +179,14 @@ func parquetFilterConjunct(expression *binder.BoundExpression) (formatscan.Index
 		return formatscan.IndexedFilter{}, false
 	}
 	if column, columnOK := parquetColumnIndex(expression.Children[0]); columnOK {
-		literal, literalOK := parquetLiteral(expression.Children[1])
+		literal, literalOK := parseLiteral(expression.Children[1])
 		if !literalOK {
 			return formatscan.IndexedFilter{}, false
 		}
 		return formatscan.IndexedFilter{ColumnIndex: column, Op: op, Value: literal}, true
 	}
 	if column, columnOK := parquetColumnIndex(expression.Children[1]); columnOK {
-		literal, literalOK := parquetLiteral(expression.Children[0])
+		literal, literalOK := parseLiteral(expression.Children[0])
 		if !literalOK {
 			return formatscan.IndexedFilter{}, false
 		}
@@ -260,7 +316,9 @@ func parquetLiteral(expression *binder.BoundExpression) (formatscan.Literal, boo
 }
 
 func parquetCastChild(expression *binder.BoundExpression) (*binder.BoundExpression, bool) {
-	if expression!=nil&&(expression.Type.ID==types.TimestampType||expression.Type.ID==types.DateType)&&expression.TimeZoneName!=""&&expression.TimeZoneName!="UTC" {return nil,false}
+	if expression != nil && (expression.Type.ID == types.TimestampType || expression.Type.ID == types.DateType) && expression.TimeZoneName != "" && expression.TimeZoneName != "UTC" {
+		return nil, false
+	}
 	if expression == nil || len(expression.Children) != 1 {
 		return nil, false
 	}

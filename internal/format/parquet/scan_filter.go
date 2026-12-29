@@ -16,9 +16,10 @@ import (
 )
 
 type scanBatchFilter struct {
-	column     int
-	selectRows func(*vector.Vector, []int) []int
-	source     scan.Filter
+	column        int
+	selectRows    func(*vector.Vector, []int) []int
+	source        scan.Filter
+	matchesString func([]byte) bool
 }
 
 func (s *RowGroupScanner) initFilters(filters []scan.Filter, scope *memory.Scope, bm *memory.BufferManager) {
@@ -34,10 +35,38 @@ func (s *RowGroupScanner) initFilters(filters []scan.Filter, scope *memory.Scope
 				continue
 			}
 			if selectRows := compileScanFilter(scalar.cursor.leaf.Logical, filter); selectRows != nil {
-				s.filters = append(s.filters, scanBatchFilter{column, selectRows, filter})
+				f := scanBatchFilter{column: column, selectRows: selectRows, source: filter}
+				if leaf.Logical.ID == types.Varchar && !leaf.Logical.IsBlob() {
+					if pred := comparisonPredicate(filter.Op); pred != nil {
+						value := []byte(filter.Value.String)
+						f.matchesString = func(data []byte) bool { return pred(bytes.Compare(data, value)) }
+					}
+				}
+				s.filters = append(s.filters, f)
 			}
 		}
 	}
+}
+
+func comparisonPredicate(op scan.CompareOp) func(int) bool {
+	var predicate func(int) bool
+	switch op {
+	case scan.Equal:
+		predicate = func(c int) bool { return c == 0 }
+	case scan.NotEqual:
+		predicate = func(c int) bool { return c != 0 }
+	case scan.LessThan:
+		predicate = func(c int) bool { return c < 0 }
+	case scan.LessEqual:
+		predicate = func(c int) bool { return c <= 0 }
+	case scan.GreaterThan:
+		predicate = func(c int) bool { return c > 0 }
+	case scan.GreaterEqual:
+		predicate = func(c int) bool { return c >= 0 }
+	default:
+		return nil
+	}
+	return predicate
 }
 
 // Unsupported types remain residual. Type and comparison dispatch happen once
@@ -55,21 +84,8 @@ func compileScanFilter(t types.LogicalType, filter scan.Filter) func(*vector.Vec
 			return out
 		}
 	}
-	var predicate func(int) bool
-	switch filter.Op {
-	case scan.Equal:
-		predicate = func(c int) bool { return c == 0 }
-	case scan.NotEqual:
-		predicate = func(c int) bool { return c != 0 }
-	case scan.LessThan:
-		predicate = func(c int) bool { return c < 0 }
-	case scan.LessEqual:
-		predicate = func(c int) bool { return c <= 0 }
-	case scan.GreaterThan:
-		predicate = func(c int) bool { return c > 0 }
-	case scan.GreaterEqual:
-		predicate = func(c int) bool { return c >= 0 }
-	default:
+	predicate := comparisonPredicate(filter.Op)
+	if predicate == nil {
 		return nil
 	}
 	if filter.Value.Null {
@@ -188,6 +204,20 @@ func (s *RowGroupScanner) nextFiltered(ctx context.Context) (*vector.DataChunk, 
 		if available > 0 {
 			rows = int(min(int64(rows), available))
 		}
+		if s.countRows && cursor.leaf.Logical.ID == types.Varchar && canCountPlainStrings(s.filters) {
+			n, handled, err := cursor.filterPlainStrings(ctx, rows, "", s.filters)
+			if err != nil {
+				return nil, err
+			}
+			if handled {
+				s.position += int64(rows)
+				s.rowsProduced += int64(n)
+				if n == 0 {
+					continue
+				}
+				return &vector.DataChunk{Cardinality: n}, nil
+			}
+		}
 		// A point lookup often rejects thousands of complete batches. Inspect
 		// PLAIN string bytes before allocating a vector, heap or selection.
 		if first.source.Op == scan.Equal && cursor.leaf.Logical.ID == types.Varchar {
@@ -228,6 +258,12 @@ func (s *RowGroupScanner) nextFiltered(ctx context.Context) (*vector.DataChunk, 
 			releaseRuntimeColumns(columns)
 			s.position += int64(rows)
 			continue // Payload readers stay unopened until a later batch matches.
+		}
+		if s.countRows {
+			releaseRuntimeColumns(columns)
+			s.position += int64(rows)
+			s.rowsProduced += int64(len(selection))
+			return &vector.DataChunk{Cardinality: len(selection)}, nil
 		}
 		for column, reader := range s.readers {
 			var col *vector.Vector
@@ -296,20 +332,36 @@ func (s *RowGroupScanner) nextFiltered(ctx context.Context) (*vector.DataChunk, 
 // match, dictionary page or cross-page batch uses normal materialization with
 // the original levels and value offsets. SQL equality never selects NULL.
 func (c *ColumnCursor) rejectPlainStringBatch(ctx context.Context, rows int, literal string) (bool, error) {
+	_, rejected, err := c.filterPlainStrings(ctx, rows, literal, nil)
+	return rejected, err
+}
+
+func canCountPlainStrings(filters []scanBatchFilter) bool {
+	for _, f := range filters {
+		if f.column != filters[0].column || f.matchesString == nil {
+			return false
+		}
+	}
+	return len(filters) != 0
+}
+
+// With count predicates, consume all defined values directly from the page.
+// Otherwise stop on the first possible equality hit without advancing the page.
+func (c *ColumnCursor) filterPlainStrings(ctx context.Context, rows int, literal string, filters []scanBatchFilter) (int, bool, error) {
 	if err := ctx.Err(); err != nil {
-		return false, err
+		return 0, false, err
 	}
 	if rows <= 0 || rows > vector.DefaultVectorSize || c.hasPending || c.leaf.MaxRep != 0 || c.meta.Type != TypeByteArray || c.leaf.Logical.IsBlob() {
-		return false, nil
+		return 0, false, nil
 	}
 	if c.page == nil {
 		if err := c.loadPage(ctx); err != nil {
-			return false, err
+			return 0, false, err
 		}
 	}
 	p := c.page
 	if p == nil || p.values == nil || p.remaining < rows || p.values.physical != TypeByteArray {
-		return false, nil
+		return 0, false, nil
 	}
 	// Preview the levels, including a possibly partial hybrid run. The page
 	// owns the underlying bytes; only the read cursors need to be copied.
@@ -327,19 +379,30 @@ func (c *ColumnCursor) rejectPlainStringBatch(ctx context.Context, rows int, lit
 		var err error
 		defined, err = def.readValidity(nil, 0, rows, positions[:0])
 		if err != nil {
-			return false, err
+			return 0, false, err
 		}
 	}
+	matches := 0
 	data, off := p.values.data, p.values.off
+values:
 	for i := 0; i < defined; i++ {
 		value, next, err := plainByteArrayAt(data, off)
 		if err != nil {
-			return false, err
-		}
-		if string(value) == literal {
-			return false, nil
+			return 0, false, err
 		}
 		off = next
+		if filters == nil {
+			if string(value) == literal {
+				return 0, false, nil
+			}
+			continue
+		}
+		for _, f := range filters {
+			if !f.matchesString(value) {
+				continue values
+			}
+		}
+		matches++
 	}
 	if p.def.hybrid != nil {
 		*p.def.hybrid = hybrid
@@ -348,5 +411,5 @@ func (c *ColumnCursor) rejectPlainStringBatch(ctx context.Context, rows int, lit
 	}
 	p.values.off = off
 	c.finishScalarBatch(rows, defined)
-	return true, nil
+	return matches, true, nil
 }

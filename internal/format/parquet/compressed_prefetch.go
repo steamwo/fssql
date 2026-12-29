@@ -20,44 +20,58 @@ type copyReadFuture struct {
 	done     chan copyReadResult
 }
 
-// Two column-bounded GETs overlap network I/O with page encryption and output,
-// independently of execution Workers. Only this plaintext, unfiltered COPY path
-// borrows immutable input bytes. Normal scans retain their owned-buffer contract.
+// Column-bounded GETs overlap network I/O with page processing. Only plaintext
+// COPY borrows immutable input bytes. Scans always copy into owned buffers.
 type compressedPrefetch struct {
-	ctx        context.Context
-	cancel     context.CancelFunc
-	c          *ColumnCursor
-	size       int64
-	next       int64
-	queue      []copyReadFuture
-	active     *memory.Buffer
-	at         int64
-	previous   *memory.Buffer
-	previousAt int64
+	ctx         context.Context
+	parentDone  <-chan struct{}
+	cancel      context.CancelFunc
+	c           *ColumnCursor
+	size        int64
+	next        int64
+	queue       []copyReadFuture
+	active      *memory.Buffer
+	at          int64
+	previous    *memory.Buffer
+	previousAt  int64
+	multiColumn bool
 }
 
 func (c *ColumnCursor) startCopyPrefetch(ctx context.Context) {
+	c.startPrefetch(ctx, false)
+}
+
+func (c *ColumnCursor) startPrefetch(ctx context.Context, multiColumn bool) {
 	if c.uri.Scheme != "s3" {
 		return
 	}
 	size := copyReadWindow
 	if free := c.scope.Available(); free >= 0 {
+		if c.scanReadAhead && free < 32*copyReadWindow {
+			return // keep the synchronous, reclaimable window on tight budgets
+		}
 		size = min(size, free/16)
 	}
 	if size < maxColumnReadWindow {
 		return // retain exact reads and existing low-budget fallback
 	}
-	ctx, cancel := context.WithCancel(ctx)
-	p := &compressedPrefetch{ctx: ctx, cancel: cancel, c: c, size: size, next: c.offset}
+	child, cancel := context.WithCancel(ctx)
+	p := &compressedPrefetch{ctx: child, parentDone: ctx.Done(), cancel: cancel, c: c, size: size, next: c.offset, multiColumn: multiColumn}
 	c.copyPrefetch = p
 	p.fill()
 }
 
 func (p *compressedPrefetch) fill() {
-	for len(p.queue) < 2 && p.next < p.c.end {
+	depth := 2
+	if p.multiColumn || (p.c.scanReadAhead && p.active != nil) {
+		depth = 1 // after startup overlap only the next GET with decoding
+	}
+	for len(p.queue) < depth && p.next < p.c.end {
 		f := copyReadFuture{at: p.next, size: min(p.size, p.c.end-p.next), done: make(chan copyReadResult, 1)}
 		p.next += f.size
 		p.queue = append(p.queue, f)
+		p.c.metrics.Requests++
+		p.c.metrics.PlannedBytes += f.size
 		go func() {
 			var expected *vfs.ObjectIdentity
 			if p.c.identity.Stable() {
@@ -95,7 +109,7 @@ func (p *compressedPrefetch) bytes(offset int64) ([]byte, error) {
 		p.active = nil
 	}
 	if len(p.queue) == 0 || offset != p.queue[0].at {
-		return nil, errors.New("parquet: nonsequential compressed COPY read")
+		return nil, errors.New("parquet: nonsequential compressed read")
 	}
 	f := p.queue[0]
 	r := <-f.done
@@ -103,6 +117,7 @@ func (p *compressedPrefetch) bytes(offset int64) ([]byte, error) {
 	if r.err != nil {
 		return nil, r.err
 	}
+	p.c.metrics.TransferredBytes += int64(r.buffer.Len())
 	p.active, p.at = r.buffer, f.at
 	// Preserve the preceding window for a header probe straddling a boundary.
 	// At most two consumed windows plus two pending GETs remain charged.
@@ -142,6 +157,7 @@ func (p *compressedPrefetch) close() {
 	for _, f := range p.queue {
 		r := <-f.done
 		if r.buffer != nil {
+			p.c.metrics.TransferredBytes += int64(r.buffer.Len())
 			r.buffer.Release()
 		}
 	}

@@ -57,6 +57,8 @@ type RowGroupScanner struct {
 	finalMetrics  RowGroupScanMetrics
 	metricsFrozen bool
 	filters       []scanBatchFilter
+	countRows     bool
+	prefetch      []*ColumnCursor
 	scope         *memory.Scope
 	buffers       *memory.BufferManager
 }
@@ -270,6 +272,14 @@ func (s *RowGroupScanner) Next(ctx context.Context) (*vector.DataChunk, error) {
 	if s.skipped || s.position >= s.rowGroup.NumRows {
 		return nil, io.EOF
 	}
+	for _, c := range s.prefetch {
+		if s.position == 0 && c.copyPrefetch == nil {
+			c.startPrefetch(ctx, len(s.prefetch) > 1)
+		} else if c.copyPrefetch != nil && c.copyPrefetch.parentDone != ctx.Done() {
+			// Never wait on a previous caller's cancellation scope.
+			c.reclaimScanWindow()
+		}
+	}
 	if len(s.filters) > 0 {
 		return s.nextFiltered(ctx)
 	}
@@ -346,6 +356,10 @@ func (s *RowGroupScanner) Close() {
 	if s == nil || s.closed {
 		return
 	}
+	for _, c := range s.prefetch {
+		c.reclaimScanWindow()
+	}
+	s.prefetch = nil
 	// Freeze observable scan/profile evidence before releasing the readers. The
 	// resource lifecycle still closes every reader before terminal return, while
 	// EXPLAIN/acceptance callers retain stable post-close metrics.

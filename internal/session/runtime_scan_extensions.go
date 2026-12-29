@@ -23,23 +23,15 @@ func (f *RuntimeScanSourceFactory) WithAdapters(adapters []ScanOpenAdapter) (*Ru
 	}
 	out := &RuntimeScanSourceFactory{
 		relationStats: f.relationStats,
-		functions: f.functions,
-		adapters:  make(map[function.ID]ScanOpenFunc, len(f.adapters)+len(adapters)),
-		internal:  make(map[string]ScanOpenFunc, len(f.internal)),
-		counts:    make(map[function.ID]ScanOpenFunc, len(f.counts)),
-		stats:     make(map[function.ID]AggregateScanOpenFunc, len(f.stats)),
+		functions:     f.functions,
+		adapters:      make(map[function.ID]ScanOpenAdapter, len(f.adapters)+len(adapters)),
+		internal:      make(map[string]ScanOpenFunc, len(f.internal)),
 	}
 	for id, open := range f.adapters {
 		out.adapters[id] = open
 	}
 	for name, open := range f.internal {
 		out.internal[name] = open
-	}
-	for id, open := range f.counts {
-		out.counts[id] = open
-	}
-	for id, open := range f.stats {
-		out.stats[id] = open
 	}
 	for _, adapter := range adapters {
 		if adapter.FunctionID == function.InvalidID || adapter.Open == nil {
@@ -52,13 +44,7 @@ func (f *RuntimeScanSourceFactory) WithAdapters(adapters []ScanOpenAdapter) (*Ru
 		if !ok || definition.Kind != function.Table {
 			return nil, fmt.Errorf("session: scan open adapter references unknown/non-table function id %d", adapter.FunctionID)
 		}
-		out.adapters[adapter.FunctionID] = adapter.Open
-		if adapter.OpenCount != nil {
-			out.counts[adapter.FunctionID] = adapter.OpenCount
-		}
-		if adapter.OpenStats != nil {
-			out.stats[adapter.FunctionID] = adapter.OpenStats
-		}
+		out.adapters[adapter.FunctionID] = adapter
 	}
 	return out, nil
 }

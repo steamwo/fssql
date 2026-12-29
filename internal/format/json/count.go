@@ -31,10 +31,7 @@ func NewNDJSONCountSource(ctx context.Context, cfg NDJSONRuntimeSourceConfig) (*
 }
 
 func (s *NDJSONCountSource) stop() {
-	s.source.mu.Lock()
-	s.source.jobs = nil
-	s.source.remainders = nil
-	s.source.mu.Unlock()
+	s.source.Close()
 }
 
 func (s *NDJSONCountSource) Close() error {
@@ -131,28 +128,20 @@ func (s *JSONCountSource) Close() error {
 // duplicate bound object fields and nested schema paths without allocating
 // vector payloads, unescaping values or converting numeric fields.
 func validateCountRecords(ctx context.Context, records [][]byte, schema []types.StructField, scope *memory.Scope, bm *memory.BufferManager) error {
-	plans := make([]*vectorPlan, len(schema))
-	for i, field := range schema {
-		plan, err := newPlan(field.Type)
-		if err != nil {
-			return err
-		}
-		plans[i] = plan
-	}
-	d, err := newTypedDecoder(scope, bm)
-	if err != nil {
+	var batch recordBatchDecoder
+	defer batch.close()
+	return batch.validate(ctx, records, schema, scope, bm)
+}
+
+func (b *recordBatchDecoder) validate(ctx context.Context, records [][]byte, schema []types.StructField, scope *memory.Scope, bm *memory.BufferManager) error {
+	if err := b.prepare(schema, ProjectedPathSet{}, scope, bm, recordDecodePolicy{}, len(records)); err != nil {
 		return err
 	}
-	defer d.close()
-	if err := d.indexFields(schema, scope); err != nil {
-		return err
-	}
-	d.recordSeen = make([]bool, len(schema))
 	for _, record := range records {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := d.countRecord(record, schema, plans); err != nil {
+		if err := b.decoder.countRecord(record, schema, b.plans); err != nil {
 			return err
 		}
 	}

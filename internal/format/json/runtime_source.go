@@ -64,6 +64,7 @@ type JSONRuntimeSource struct {
 	closed      bool  // closed 防止终态后继续读取。
 	projection  ProjectedPathSet
 	countOnly   bool
+	batch       recordBatchDecoder
 }
 
 // NewJSONRuntimeSource 重新走真实 bounded JSON Bind，验证 frozen fingerprint 后建立串行 range source。
@@ -150,17 +151,20 @@ func (s *JSONRuntimeSource) Next(ctx context.Context) (*vector.DataChunk, bool, 
 		if s.carry != nil {
 			data = s.carry.Bytes()[s.carryStart:s.carryEnd]
 		}
-		records, consumed, done, needMore, err := frameRuntimeJSON(data, final, vector.DefaultVectorSize, &s.frame)
+		records, consumed, done, needMore, err := frameRuntimeJSONInto(s.batch.records[:0], data, final, vector.DefaultVectorSize, &s.frame)
 		if err != nil {
+			clear(records)
 			return nil, false, s.failLocked(fmt.Errorf("json: read %s: %w", file.URI, err))
 		}
 		if len(records) > 0 {
 			// records 是 carry 的 slice views；DecodeRecords 完成前不能 compact/release carry。
-			chunk, decodeErr := decodeRecordsWithPolicy(records, s.binding.schema.Fields, s.projection, s.scope, s.bm, recordDecodePolicy{
+			chunk, decodeErr := s.batch.decode(records, s.binding.schema.Fields, s.projection, s.scope, s.bm, recordDecodePolicy{
 				preserveWholeNumbers: !s.binding.explicit || s.binding.strictSchema,
 				strictSchema:         s.binding.strictSchema,
 				validateOnly:         s.countOnly && s.binding.strictSchema,
 			})
+			clear(records)
+			s.batch.records = records[:0]
 			if decodeErr != nil {
 				return nil, false, s.failLocked(fmt.Errorf("json: decode %s: %w", file.URI, decodeErr))
 			}
@@ -185,6 +189,7 @@ func (s *JSONRuntimeSource) Next(ctx context.Context) (*vector.DataChunk, bool, 
 		if !needMore {
 			return nil, false, s.failLocked(fmt.Errorf("json: runtime framer made no progress"))
 		}
+		s.batch.close() // Do not hold decoder reservations while growing carry.
 		read, err := s.readMoreLocked(ctx)
 		if err != nil {
 			return nil, false, s.failLocked(err)
@@ -299,6 +304,7 @@ func (s *JSONRuntimeSource) consumeLocked(consumed int) error {
 
 // finishFileLocked 完成当前文件并释放 framing carry；调用方必须持有 mu。
 func (s *JSONRuntimeSource) finishFileLocked() {
+	s.batch.close()
 	if s.carry != nil {
 		s.carry.Release()
 		s.carry = nil
@@ -312,6 +318,7 @@ func (s *JSONRuntimeSource) finishFileLocked() {
 
 // failLocked 固化不可恢复错误；调用方必须持有 mu。
 func (s *JSONRuntimeSource) failLocked(err error) error {
+	s.batch.close()
 	if err == nil {
 		err = fmt.Errorf("json: runtime source failed")
 	}
@@ -335,6 +342,7 @@ func (s *JSONRuntimeSource) Close() error {
 		s.carry.Release()
 		s.carry = nil
 	}
+	s.batch.close()
 	s.closed = true
 	return nil
 }
@@ -342,6 +350,11 @@ func (s *JSONRuntimeSource) Close() error {
 // frameRuntimeJSON 在当前 managed carry 上增量提取完整 object records。
 // consumed 只覆盖可安全丢弃的结构前缀/完整 record；不完整 object bytes 必须留在 carry。
 func frameRuntimeJSON(data []byte, final bool, maxRecords int, state *jsonRuntimeFrameState) (records [][]byte, consumed int, done bool, needMore bool, err error) {
+	return frameRuntimeJSONInto(nil, data, final, maxRecords, state)
+}
+
+func frameRuntimeJSONInto(dst [][]byte, data []byte, final bool, maxRecords int, state *jsonRuntimeFrameState) (records [][]byte, consumed int, done bool, needMore bool, err error) {
+	records = dst
 	if state == nil {
 		return nil, 0, false, false, fmt.Errorf("json: nil runtime framing state")
 	}
