@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 	"strconv"
-	"strings"
 
 	"github.com/steamwo/fssql/internal/core/memory"
 	"github.com/steamwo/fssql/internal/core/types"
@@ -100,13 +99,15 @@ func allocatePlan(p *vectorPlan, scope *memory.Scope, bm *memory.BufferManager) 
 	return v, nil
 }
 
+// typedDecoder 在同一模式的各批次之间复用字段索引与解码缓冲。
 type typedDecoder struct {
 	scratch               *memory.Buffer
 	recordSeen            []bool // Reused by sequential record passes; nested objects keep local state.
 	fieldSchema           []types.StructField
 	fieldIndex            map[string]int
 	fieldIndexReservation *memory.Reservation
-	fieldSlots            []int // Last verified unescaped key at each root object position, bounded by schema width.
+	fieldSlots            []int  // 根对象各位置上次验证过的无转义字段索引加一，零表示未命中。
+	smallSlots            [8]int // 窄表直接复用内嵌槽位，无需额外分配索引表。
 	policy                recordDecodePolicy
 }
 
@@ -131,10 +132,10 @@ func (d *typedDecoder) close() {
 	}
 }
 
-// indexFields indexes wide root objects once per batch. Small and nested
-// schemas keep the linear path; a tight budget can also use that path.
+// indexFields 只为宽表建立哈希索引，预算不足时仍可线性查找。
 func (d *typedDecoder) indexFields(fields []types.StructField, scope *memory.Scope) error {
-	if len(fields) <= 8 {
+	if len(fields) <= len(d.smallSlots) {
+		d.fieldSlots = d.smallSlots[:len(fields)]
 		return nil
 	}
 	// Account for map metadata before allocation; names borrow the schema.
@@ -148,42 +149,50 @@ func (d *typedDecoder) indexFields(fields []types.StructField, scope *memory.Sco
 	d.fieldIndexReservation = reservation
 	d.fieldSchema = fields
 	d.fieldIndex = make(map[string]int, len(fields))
-	uniqueNames := true
+	d.fieldSlots = make([]int, len(fields))
 	for i, field := range fields {
 		// Preserve the first-match behavior of the linear lookup.
 		if _, exists := d.fieldIndex[field.Name]; !exists {
 			d.fieldIndex[field.Name] = i
-		} else {
-			uniqueNames = false
-		}
-	}
-	if uniqueNames {
-		d.fieldSlots = make([]int, len(fields))
-		for i, field := range fields {
-			d.fieldSlots[i] = i
-			if strings.IndexByte(field.Name, '\\') >= 0 {
-				d.fieldSlots[i] = -1 // An escaped token must always be decoded.
-			}
 		}
 	}
 	return nil
 }
 
-func (d *typedDecoder) findRootField(raw []byte, ordinal int, fields []types.StructField) (int, error) {
+// readRootField 只复用词法器实际验证过的字段名，逐字节核对引号和冒号后才推进游标。
+func (d *typedDecoder) readRootField(t *Tokenizer, ordinal int, fields []types.StructField) (int, []byte, error) {
 	if ordinal < len(d.fieldSlots) {
-		i := d.fieldSlots[ordinal]
-		if i >= 0 && bytes.Equal(raw, []byte(fields[i].Name)) {
-			return i, nil
+		if i := d.fieldSlots[ordinal] - 1; i >= 0 {
+			name, rest := fields[i].Name, t.input[t.pos:]
+			end := len(name) + 1
+			if len(rest) >= end+2 && rest[0] == '"' && rest[end] == '"' && rest[end+1] == ':' && string(rest[1:end]) == name {
+				t.pos += end + 2
+				return i, rest[1:end], nil
+			}
 		}
-		i, err := d.findField(raw, fields)
-		if err == nil && i >= 0 && strings.IndexByte(fields[i].Name, '\\') < 0 {
-			d.fieldSlots[ordinal] = i
-		} else {
-			d.fieldSlots[ordinal] = -1
-		}
-		return i, err
 	}
-	return d.findField(raw, fields)
+	key, err := t.Next()
+	if err != nil {
+		return -1, nil, err
+	}
+	if key.Kind != TokenString {
+		return -1, nil, fmt.Errorf("json: expected object key")
+	}
+	i, err := d.findField(key.Raw, fields)
+	if err != nil {
+		return -1, nil, err
+	}
+	if ordinal < len(d.fieldSlots) && i >= 0 && bytes.IndexByte(key.Raw, '\\') < 0 {
+		d.fieldSlots[ordinal] = i + 1
+	}
+	colon, err := t.Next()
+	if err != nil {
+		return -1, nil, err
+	}
+	if colon.Kind != TokenColon {
+		return -1, nil, fmt.Errorf("json: expected colon")
+	}
+	return i, key.Raw, nil
 }
 
 func (d *typedDecoder) ensureScratch(n int) error {
@@ -363,6 +372,7 @@ func (b *recordBatchDecoder) decode(records [][]byte, schema []types.StructField
 	return chunk, nil
 }
 
+// countRecord 先统计列表元素数量，使用与解码相同的根字段匹配规则。
 func (d *typedDecoder) countRecord(rec []byte, schema []types.StructField, plans []vectorPlan) error {
 	t := NewTokenizer(rec)
 	first, err := t.Next()
@@ -374,29 +384,15 @@ func (d *typedDecoder) countRecord(rec []byte, schema []types.StructField, plans
 	}
 	seen := d.recordSeen
 	clear(seen)
-	key, err := t.Next()
-	if err != nil {
-		return err
-	}
-	if key.Kind == TokenRBrace {
+	t.skipSpace()
+	if t.pos < len(rec) && rec[t.pos] == '}' {
+		t.pos++
 		return ensureEOF(t)
 	}
-	fieldOrdinal := 0
-	for {
-		if key.Kind != TokenString {
-			return fmt.Errorf("json: expected object key")
-		}
-		idx, err := d.findRootField(key.Raw, fieldOrdinal, schema)
-		fieldOrdinal++
+	for ordinal := 0; ; ordinal++ {
+		idx, _, err := d.readRootField(t, ordinal, schema)
 		if err != nil {
 			return err
-		}
-		colon, err := t.Next()
-		if err != nil {
-			return err
-		}
-		if colon.Kind != TokenColon {
-			return fmt.Errorf("json: expected colon")
 		}
 		value, err := t.Next()
 		if err != nil {
@@ -417,22 +413,14 @@ func (d *typedDecoder) countRecord(rec []byte, schema []types.StructField, plans
 		} else if err := SkipValue(t, value); err != nil {
 			return err
 		}
-		sep, err := t.Next()
+		done, err := t.rootSeparator()
 		if err != nil {
 			return err
 		}
-		if sep.Kind == TokenRBrace {
-			break
-		}
-		if sep.Kind != TokenComma {
-			return fmt.Errorf("json: expected comma or }")
-		}
-		key, err = t.Next()
-		if err != nil {
-			return err
+		if done {
+			return ensureEOF(t)
 		}
 	}
-	return ensureEOF(t)
 }
 func (d *typedDecoder) countValue(t *Tokenizer, first Token, typ types.LogicalType, plan *vectorPlan, depth int) error {
 	if first.Kind == TokenNull {
@@ -539,6 +527,7 @@ func (d *typedDecoder) countValue(t *Tokenizer, first Token, typ types.LogicalTy
 	}
 }
 
+// decodeRecord 按投影解码根对象，仍检查重复键、未知字段和未投影值的语法。
 func (d *typedDecoder) decodeRecord(rec []byte, row int, schema []types.StructField, plans []vectorPlan, cols []*vector.Vector) error {
 	t := NewTokenizer(rec)
 	first, err := t.Next()
@@ -550,29 +539,15 @@ func (d *typedDecoder) decodeRecord(rec []byte, row int, schema []types.StructFi
 	}
 	seen := d.recordSeen
 	clear(seen)
-	key, err := t.Next()
-	if err != nil {
-		return err
-	}
-	if key.Kind == TokenRBrace {
+	t.skipSpace()
+	if t.pos < len(rec) && rec[t.pos] == '}' {
+		t.pos++
 		return d.finishRecord(t, seen, schema)
 	}
-	fieldOrdinal := 0
-	for {
-		if key.Kind != TokenString {
-			return fmt.Errorf("json: expected object key")
-		}
-		idx, err := d.findRootField(key.Raw, fieldOrdinal, schema)
-		fieldOrdinal++
+	for ordinal := 0; ; ordinal++ {
+		idx, raw, err := d.readRootField(t, ordinal, schema)
 		if err != nil {
 			return err
-		}
-		colon, err := t.Next()
-		if err != nil {
-			return err
-		}
-		if colon.Kind != TokenColon {
-			return fmt.Errorf("json: expected colon")
 		}
 		value, err := t.Next()
 		if err != nil {
@@ -597,26 +572,18 @@ func (d *typedDecoder) decodeRecord(rec []byte, row int, schema []types.StructFi
 				return err
 			}
 		} else if d.policy.strictSchema {
-			return fmt.Errorf("json: unexpected field %q", key.Raw)
+			return fmt.Errorf("json: unexpected field %q", raw)
 		} else if err := SkipValue(t, value); err != nil {
 			return err
 		}
-		sep, err := t.Next()
+		done, err := t.rootSeparator()
 		if err != nil {
 			return err
 		}
-		if sep.Kind == TokenRBrace {
-			break
-		}
-		if sep.Kind != TokenComma {
-			return fmt.Errorf("json: expected comma or }")
-		}
-		key, err = t.Next()
-		if err != nil {
-			return err
+		if done {
+			return d.finishRecord(t, seen, schema)
 		}
 	}
-	return d.finishRecord(t, seen, schema)
 }
 
 func (d *typedDecoder) finishRecord(t *Tokenizer, seen []bool, schema []types.StructField) error {

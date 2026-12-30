@@ -31,6 +31,7 @@ const (
 	GreaterEqual
 	IsNull
 	IsNotNull
+	HasPrefix // VARCHAR 非空值的字节前缀匹配，前缀本身允许为空。
 )
 
 type Literal struct {

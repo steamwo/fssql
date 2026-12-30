@@ -1,6 +1,7 @@
 package csv
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"math"
@@ -77,10 +78,27 @@ func (s *CountSource) Close() error {
 	return s.source.Close()
 }
 
+// countCSVRecords 对普通 LF 批次逐行核对分隔符数量，复杂记录交给词法状态机。
 func countCSVRecords(input []byte, lex LexConfig, final bool, maxRows, width int) (rows, consumed int, err error) {
 	m, err := NewMachine(lex)
 	if err != nil {
 		return 0, 0, err
+	}
+	if n, end, ok := plainLFBatch(input, lex.Quote, final, maxRows); ok {
+		for lines := input[:end]; len(lines) > 0; {
+			i := bytes.IndexByte(lines, '\n')
+			if i < 0 {
+				if fields := 1 + bytes.Count(lines, []byte{lex.Delimiter}); fields != width {
+					return 0, 0, fmt.Errorf("csv: final row has %d columns, want %d", fields, width)
+				}
+				break
+			}
+			if fields := 1 + bytes.Count(lines[:i], []byte{lex.Delimiter}); fields != width {
+				return 0, 0, fmt.Errorf("csv: row has %d columns, want %d", fields, width)
+			}
+			lines = lines[i+1:]
+		}
+		return n, end, nil
 	}
 	fields, lastRecordStart := 0, 0
 	for i := 0; i < len(input); i++ {

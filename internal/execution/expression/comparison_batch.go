@@ -176,9 +176,11 @@ func compareVectorBatch(left, right *vector.Vector, count int, compare func([]by
 	}
 }
 
-// SelectSQL directly produces WHERE selections for supported comparisons.
-// Unsupported expressions keep the existing SQL executor fallback.
+// SelectSQL 直接生成比较与简单 LIKE 的命中行号，其余谓词交给通用执行器。
 func (e *Executor) SelectSQL(expr *binder.BoundExpression, chunk *vector.DataChunk, rows []int) ([]int, bool, error) {
+	if expr != nil && expr.Kind == binder.BoundFunction {
+		return e.selectSimpleLike(expr, chunk, rows)
+	}
 	handled, err := e.compareSQLBatch(expr, chunk, func(row int, value, valid bool) {
 		if valid && value {
 			rows = append(rows, row)

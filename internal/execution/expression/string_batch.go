@@ -20,6 +20,8 @@ func (e *Executor) executeStringBatch(expr *binder.BoundExpression, args []*vect
 		return nil, false, nil
 	}
 	switch expr.FunctionID {
+	case function.LikeID:
+		return e.executeSimpleLikeBatch(expr, args, count)
 	case function.SubstrID:
 		return e.executeSubstrBatch(expr, args, count)
 	case function.LengthID:
@@ -157,6 +159,101 @@ func (e *Executor) executeStringBatch(expr *binder.BoundExpression, args []*vect
 	return out, true, nil
 }
 
+// simpleLikePattern 让投影和过滤共享模式判定，返回的字面量借用模式缓冲区。
+func simpleLikePattern(pattern []byte) ([]byte, func([]byte, []byte) bool) {
+	literal := bytes.Trim(pattern, "%")
+	// 标量匹配把非法 UTF-8 解码为替换字符。模式含该字符时，字节比较与字符比较可能不同。
+	if bytes.IndexAny(literal, "%_") >= 0 || bytes.ContainsRune(literal, utf8.RuneError) {
+		return nil, nil
+	}
+	match := bytes.Equal
+	leading := len(pattern) > 0 && pattern[0] == '%'
+	trailing := len(pattern) > 0 && pattern[len(pattern)-1] == '%'
+	switch {
+	case leading && trailing:
+		match = bytes.Contains
+	case leading:
+		match = bytes.HasSuffix
+	case trailing:
+		match = bytes.HasPrefix
+	}
+	return literal, match
+}
+
+// selectSimpleLike 只处理列与短字面量，直接写入命中行号。长模式沿用受管常量向量。
+func (e *Executor) selectSimpleLike(expr *binder.BoundExpression, chunk *vector.DataChunk, rows []int) ([]int, bool, error) {
+	if expr.FunctionID != function.LikeID || expr.FunctionKind != function.Scalar || expr.Type.ID != types.Boolean ||
+		len(expr.Children) != 2 || chunk == nil || chunk.Cardinality <= 0 {
+		return rows, false, nil
+	}
+	if _, overridden := e.Scalars[expr.FunctionID]; overridden {
+		return rows, false, nil
+	}
+	column, pattern := expr.Children[0], expr.Children[1]
+	if column == nil || column.Kind != binder.BoundColumn || column.Type.ID != types.Varchar ||
+		column.ColumnIndex < 0 || column.ColumnIndex >= len(chunk.Columns) ||
+		pattern == nil || pattern.Kind != binder.BoundLiteral || pattern.Type.ID != types.Varchar || len(pattern.Literal) > 256 {
+		return rows, false, nil
+	}
+	input := chunk.Columns[column.ColumnIndex]
+	if input == nil || input.Count() != chunk.Cardinality {
+		return rows, false, nil
+	}
+	literal, match := simpleLikePattern([]byte(pattern.Literal))
+	if match == nil {
+		return rows, false, nil
+	}
+	texts, ok := input.BorrowBytes()
+	if !ok {
+		return rows, false, nil
+	}
+	for row := 0; row < chunk.Cardinality; row++ {
+		if text, valid := texts.Value(row); valid && match(text, literal) {
+			rows = append(rows, row)
+		}
+	}
+	return rows, true, nil
+}
+
+// executeSimpleLikeBatch 每批只解析一次常量模式，直接比较借用的字节；复杂通配符和 ESCAPE 走标量路径。
+func (e *Executor) executeSimpleLikeBatch(expr *binder.BoundExpression, args []*vector.Vector, count int) (*vector.Vector, bool, error) {
+	if len(args) != 2 || expr.Type.ID != types.Boolean || args[1].Kind != vector.Constant || count == 0 {
+		return nil, false, nil
+	}
+	texts, ok := args[0].BorrowBytes()
+	if !ok {
+		return nil, false, nil
+	}
+	patterns, ok := args[1].BorrowBytes()
+	if !ok {
+		return nil, false, nil
+	}
+	pattern, valid := patterns.Value(0)
+	if !valid {
+		return nil, false, nil
+	}
+	literal, match := simpleLikePattern(pattern)
+	if match == nil {
+		return nil, false, nil
+	}
+	out, err := vector.NewFlat(e.Scope, e.Buffers, expr.Type, count)
+	if err != nil {
+		return nil, true, err
+	}
+	data, mask, _ := out.MutableFixedWidth()
+	for row := 0; row < count; row++ {
+		text, valid := texts.Value(row)
+		if !valid {
+			mask.SetValid(row, false)
+		} else if match(text, literal) {
+			data[row] = 1
+		} else {
+			data[row] = 0
+		}
+	}
+	return out, true, nil
+}
+
 func strposBytes(text, needle []byte) int {
 	if len(needle) == 0 {
 		return 1
@@ -173,10 +270,13 @@ func strposBytes(text, needle []byte) int {
 	return countRunesBytes(text[:position]) + 1
 }
 
-// Count directly from bytes: some supported Go versions implement RuneCount's
-// non-ASCII path through string conversion, which can allocate for long values.
+// countRunesBytes 批量统计 ASCII 前缀，遇到高位字节后按 UTF-8 解码，保留非法字节的替换字符语义。
 func countRunesBytes(data []byte) int {
 	count := 0
+	for len(data) >= 8 && binary.LittleEndian.Uint64(data)&0x8080808080808080 == 0 {
+		count += 8
+		data = data[8:]
+	}
 	for position := 0; position < len(data); count++ {
 		if data[position] < utf8.RuneSelf {
 			position++

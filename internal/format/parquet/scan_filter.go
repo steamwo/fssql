@@ -22,6 +22,7 @@ type scanBatchFilter struct {
 	matchesString func([]byte) bool
 }
 
+// initFilters 为普通向量与直接页内计数构造同一语义的过滤条件。
 func (s *RowGroupScanner) initFilters(filters []scan.Filter, scope *memory.Scope, bm *memory.BufferManager) {
 	s.scope, s.buffers = scope, bm
 	for _, filter := range filters {
@@ -37,10 +38,7 @@ func (s *RowGroupScanner) initFilters(filters []scan.Filter, scope *memory.Scope
 			if selectRows := compileScanFilter(scalar.cursor.leaf.Logical, filter); selectRows != nil {
 				f := scanBatchFilter{column: column, selectRows: selectRows, source: filter}
 				if leaf.Logical.ID == types.Varchar && !leaf.Logical.IsBlob() {
-					if pred := comparisonPredicate(filter.Op); pred != nil {
-						value := []byte(filter.Value.String)
-						f.matchesString = func(data []byte) bool { return pred(bytes.Compare(data, value)) }
-					}
+					f.matchesString = stringFilterPredicate(filter)
 				}
 				s.filters = append(s.filters, f)
 			}
@@ -69,8 +67,19 @@ func comparisonPredicate(op scan.CompareOp) func(int) bool {
 	return predicate
 }
 
-// Unsupported types remain residual. Type and comparison dispatch happen once
-// for the scanner, and borrowed buffers are acquired once per filter batch.
+// stringFilterPredicate 编译非 NULL 字符串比较，普通页和字典页共用前缀匹配规则。
+func stringFilterPredicate(filter scan.Filter) func([]byte) bool {
+	value := []byte(filter.Value.String)
+	if filter.Op == scan.HasPrefix {
+		return func(data []byte) bool { return bytes.HasPrefix(data, value) }
+	}
+	if pred := comparisonPredicate(filter.Op); pred != nil {
+		return func(data []byte) bool { return pred(bytes.Compare(data, value)) }
+	}
+	return nil
+}
+
+// compileScanFilter 仅编译类型兼容的比较，无法精确执行的条件留给上层过滤。
 func compileScanFilter(t types.LogicalType, filter scan.Filter) func(*vector.Vector, []int) []int {
 	if filter.Op == scan.IsNull || filter.Op == scan.IsNotNull {
 		wantValid := filter.Op == scan.IsNotNull
@@ -84,10 +93,6 @@ func compileScanFilter(t types.LogicalType, filter scan.Filter) func(*vector.Vec
 			return out
 		}
 	}
-	predicate := comparisonPredicate(filter.Op)
-	if predicate == nil {
-		return nil
-	}
 	if filter.Value.Null {
 		return nil
 	}
@@ -100,18 +105,25 @@ func compileScanFilter(t types.LogicalType, filter scan.Filter) func(*vector.Vec
 		return nil
 	}
 	if t.ID == types.Varchar {
-		value := []byte(literal.String)
+		match := stringFilterPredicate(filter)
+		if match == nil {
+			return nil
+		}
 		return func(v *vector.Vector, rows []int) []int {
 			view, _ := v.BorrowBytes()
 			out := rows[:0]
 			for _, row := range rows {
 				data, valid := view.Value(row)
-				if valid && predicate(bytes.Compare(data, value)) {
+				if valid && match(data) {
 					out = append(out, row)
 				}
 			}
 			return out
 		}
+	}
+	predicate := comparisonPredicate(filter.Op)
+	if predicate == nil {
+		return nil
 	}
 	var compare func([]byte) int
 	switch t.ID {
@@ -175,6 +187,7 @@ func compileScanFilter(t types.LogicalType, filter scan.Filter) func(*vector.Vec
 	}
 }
 
+// nextFiltered 逐批过滤，纯字符串计数可在页尾提前结束一批，避免跨页时物化整列。
 func (s *RowGroupScanner) nextFiltered(ctx context.Context) (*vector.DataChunk, error) {
 	for s.position < s.rowGroup.NumRows {
 		if err := ctx.Err(); err != nil {
@@ -205,6 +218,14 @@ func (s *RowGroupScanner) nextFiltered(ctx context.Context) (*vector.DataChunk, 
 			rows = int(min(int64(rows), available))
 		}
 		if s.countRows && cursor.leaf.Logical.ID == types.Varchar && canCountPlainStrings(s.filters) {
+			if cursor.scanReadAhead && cursor.page == nil {
+				if err := cursor.loadPage(ctx); err != nil {
+					return nil, err
+				}
+			}
+			if page := cursor.page; page != nil && page.remaining > 0 {
+				rows = min(rows, page.remaining)
+			}
 			n, handled, err := cursor.filterPlainStrings(ctx, rows, "", s.filters)
 			if err != nil {
 				return nil, err
@@ -345,8 +366,7 @@ func canCountPlainStrings(filters []scanBatchFilter) bool {
 	return len(filters) != 0
 }
 
-// With count predicates, consume all defined values directly from the page.
-// Otherwise stop on the first possible equality hit without advancing the page.
+// filterPlainStrings 从页内统计非 NULL 值。等值预判遇到候选行时保持原有游标位置。
 func (c *ColumnCursor) filterPlainStrings(ctx context.Context, rows int, literal string, filters []scanBatchFilter) (int, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, false, err
@@ -397,8 +417,8 @@ values:
 			}
 			continue
 		}
-		for _, f := range filters {
-			if !f.matchesString(value) {
+		for j := range filters {
+			if !filters[j].matchesString(value) {
 				continue values
 			}
 		}

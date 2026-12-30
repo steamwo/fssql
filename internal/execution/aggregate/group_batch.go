@@ -37,9 +37,13 @@ func (a *HashAggregate) findOrCreateGroups(ctx context.Context, projected *vecto
 		var cacheSlot, key []byte
 		var valid bool
 		if cache != nil {
-			start := int(hash&(integerGroupCacheSlots-1)) * (5 + keyWidth)
-			cacheSlot = cache[start : start+5+keyWidth]
 			key, valid = cacheView.Value(row)
+			index := denseIntegerIndex(key)
+			if index < 0 {
+				index = int(hash & (integerGroupCacheSlots - 1))
+			}
+			start := index * (5 + keyWidth)
+			cacheSlot = cache[start : start+5+keyWidth]
 			if group, ok := cachedIntegerGroup(cacheSlot, key, valid); ok {
 				groupIDs[row] = group
 				continue
@@ -236,6 +240,7 @@ func (a *HashAggregate) countGroupStates(ctx context.Context, states []byte, ai 
 	return nil
 }
 
+// sumGroupStates 按批选择求和路径，保留逐行累加次序和溢出检查。
 func (a *HashAggregate) sumGroupStates(ctx context.Context, states []byte, ai int, spec BoundSpec, chunk *vector.DataChunk, groupIDs []int) error {
 	v := chunk.Columns[spec.Spec.Input]
 	view, fixed := v.BorrowFixedWidth()
@@ -278,15 +283,24 @@ func (a *HashAggregate) sumGroupStates(ctx context.Context, states []byte, ai in
 		return nil
 	}
 
+	flatData, mask, flat := view.FlatData()
+	direct := flat && spec.InputType.ID == types.BigInt && !spec.InputType.Unsigned &&
+		v.Type.Same(spec.InputType) && len(groupIDs) <= v.Count() && mask.AllValid(len(groupIDs))
 	for row, group := range groupIDs {
 		if row&255 == 0 {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
 		}
-		data, valid := view.Value(row)
-		if !valid {
-			continue
+		var value types.Int128
+		if direct {
+			value = types.Int128FromInt64(int64(binary.LittleEndian.Uint64(flatData[row*8:])))
+		} else {
+			data, valid := view.Value(row)
+			if !valid {
+				continue
+			}
+			value = aggregateInteger(spec.InputType, data)
 		}
 		st := a.stateAt(states, group, ai)
 		if avg {
@@ -296,7 +310,7 @@ func (a *HashAggregate) sumGroupStates(ctx context.Context, states []byte, ai in
 			}
 			binary.LittleEndian.PutUint64(st[8:16], count+1)
 		}
-		if err := a.add128(st, aggregateInteger(spec.InputType, data)); err != nil {
+		if err := a.add128(st, value); err != nil {
 			return err
 		}
 	}

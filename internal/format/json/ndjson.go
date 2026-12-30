@@ -9,6 +9,7 @@ import (
 
 	"github.com/steamwo/fssql/internal/core/memory"
 	"github.com/steamwo/fssql/internal/core/vector"
+	"github.com/steamwo/fssql/internal/format/scan"
 	"github.com/steamwo/fssql/internal/introspection"
 	"github.com/steamwo/fssql/internal/storage/fileset"
 	"github.com/steamwo/fssql/internal/storage/vfs"
@@ -161,6 +162,8 @@ type NDJSONScanOptions struct {
 	Projection       ProjectedPathSet
 	CountOnly        bool // Internal COUNT(*) source: validate records without payload vectors.
 }
+
+// ndjsonJob 持有连续记录的窗口，后续任务接管尚未消费的数据和预取结果。
 type ndjsonJob struct {
 	file           fileset.FileSnapshot
 	offset, length int64
@@ -168,6 +171,7 @@ type ndjsonJob struct {
 	window         *memory.Buffer // Owned by the claimed job or its queued continuation, never both.
 	start          int
 	decoder        *recordBatchDecoder
+	ahead          *scan.LineReadAhead // 由本文件的串行任务独占。
 }
 type NDJSONSource struct {
 	registry         *vfs.Registry
@@ -207,6 +211,8 @@ func NewNDJSONSource(ctx context.Context, r *vfs.Registry, b NDJSONBinding, opts
 	}
 	return s, nil
 }
+
+// planFile 仅为支持并行范围读取且身份稳定的远端文件启用串行预取。
 func (s *NDJSONSource) planFile(ctx context.Context, file fileset.FileSnapshot, parallel bool, target int64) ([]ndjsonJob, error) {
 	if file.Size <= 0 {
 		return nil, nil
@@ -220,7 +226,11 @@ func (s *NDJSONSource) planFile(ctx context.Context, file fileset.FileSnapshot, 
 	}
 	serial := !(parallel && caps.Has(vfs.ParallelRandomRead))
 	if serial || file.Size <= target {
-		return []ndjsonJob{{file: file, length: file.Size, serial: serial}}, nil
+		job := ndjsonJob{file: file, length: file.Size, serial: serial}
+		if serial && target >= 2<<20 && file.URI.Scheme == "s3" && file.Identity.Stable() && caps.Has(vfs.ParallelRandomRead) {
+			job.ahead = &scan.LineReadAhead{}
+		}
+		return []ndjsonJob{job}, nil
 	}
 	var offsets []int64
 	for base := target; base < file.Size; {
@@ -264,12 +274,19 @@ func (s *NDJSONSource) planFile(ctx context.Context, file fileset.FileSnapshot, 
 	}
 	return jobs, nil
 }
+
+// read 为普通读取单独申请缓冲区。
 func (s *NDJSONSource) read(ctx context.Context, file fileset.FileSnapshot, off, n int64) (vfs.RangeResult, error) {
+	return s.readInto(ctx, file, off, n, nil)
+}
+
+// readInto 允许预取覆盖已经完成分帧和解码的窗口。
+func (s *NDJSONSource) readInto(ctx context.Context, file fileset.FileSnapshot, off, n int64, reuse *memory.Buffer) (vfs.RangeResult, error) {
 	d, err := s.registry.DriverFor(file.URI)
 	if err != nil {
 		return vfs.RangeResult{}, err
 	}
-	res, err := vfs.ReadInputRange(ctx, d.ReadRange, vfs.RangeRequest{URI: file.URI, Offset: off, Length: n, Expected: &file.Identity, Tag: memory.TagReadAhead}, s.scope, s.bm)
+	res, err := vfs.ReadInputRange(ctx, d.ReadRange, vfs.RangeRequest{URI: file.URI, Offset: off, Length: n, Expected: &file.Identity, Tag: memory.TagReadAhead, Reuse: reuse}, s.scope, s.bm)
 	if err != nil {
 		return res, err
 	}
@@ -311,7 +328,10 @@ func (s *NDJSONSource) pushFront(j ndjsonJob) {
 	}
 	s.mu.Unlock()
 }
+
+// release 回收任务独占的资源，已移交后续任务的字段在移交时置空。
 func (j *ndjsonJob) release() {
+	j.ahead.Close()
 	if j.window != nil {
 		j.window.Release()
 		j.window = nil
@@ -373,20 +393,28 @@ func (s *NDJSONSource) Next(ctx context.Context) (*vector.DataChunk, bool, error
 	}
 }
 
-// Only a full batch can leave more complete records in the same window.
-// Otherwise resume at the partial line, growing the window for oversized lines.
+// runJob 保留满批后的剩余记录，不完整行从行首重读，过长行仍按原策略扩窗。
 func (s *NDJSONSource) runJob(ctx context.Context, j ndjsonJob) (*vector.DataChunk, *ndjsonJob, error) {
 	defer j.release()
 	if j.decoder == nil {
 		j.decoder = &recordBatchDecoder{}
 	}
-	readLength := min(j.length, s.serialRangeBytes)
+	readLength := min(j.length, j.ahead.WindowSize(j.offset, s.serialRangeBytes, s.scope))
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, nil, err
 		}
 		if j.window == nil {
-			res, err := s.read(ctx, j.file, j.offset, readLength)
+			var res vfs.RangeResult
+			var err error
+			if j.ahead != nil {
+				file := j.file
+				res, err = j.ahead.Read(ctx, j.offset, j.length, readLength, 0, s.scope, func(ctx context.Context, off, n int64, reuse *memory.Buffer) (vfs.RangeResult, error) {
+					return s.readInto(ctx, file, off, n, reuse)
+				})
+			} else {
+				res, err = s.read(ctx, j.file, j.offset, readLength)
+			}
 			if err != nil {
 				return nil, nil, err
 			}
@@ -407,7 +435,7 @@ func (s *NDJSONSource) runJob(ctx context.Context, j ndjsonJob) (*vector.DataChu
 			if j.start == 0 {
 				readLength = growNDJSONSerialWindow(readLength, j.length)
 			}
-			j.window.Release()
+			j.ahead.Recycle(j.window)
 			j.window, j.start = nil, 0
 			j.decoder.close()
 			continue
@@ -435,7 +463,7 @@ func (s *NDJSONSource) runJob(ctx context.Context, j ndjsonJob) (*vector.DataChu
 		clear(records)
 		j.decoder.records = records[:0]
 		if len(records) < vector.DefaultVectorSize || consumed == len(data) {
-			j.window.Release()
+			j.ahead.Recycle(j.window)
 			j.window, j.start = nil, 0
 			j.decoder.close()
 		} else {
@@ -444,7 +472,7 @@ func (s *NDJSONSource) runJob(ctx context.Context, j ndjsonJob) (*vector.DataChu
 		rem := j
 		rem.offset += int64(used)
 		rem.length -= int64(used)
-		j.window, j.decoder = nil, nil
+		j.window, j.decoder, j.ahead = nil, nil, nil
 		return chunk, &rem, nil
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/steamwo/fssql/internal/core/types"
 	"github.com/steamwo/fssql/internal/execution/pipeline"
@@ -25,7 +26,9 @@ func NewParquetScanOpenAdapter(sourceBinder *parquet.SourceBinder) (ScanOpenAdap
 		FunctionID: function.ReadParquetID,
 		OpenCountRows: func(ctx context.Context, spec planner.ScanSpec, predicate *binder.BoundExpression) (pipeline.Source, bool, error) {
 			var pushdown formatscan.Pushdown
-			if !appendExactParquetFilters(&pushdown.Filters, predicate) {
+			if prefix, ok := parquetCountPrefix(predicate); ok {
+				pushdown.Filters = []formatscan.IndexedFilter{prefix}
+			} else if !appendExactParquetFilters(&pushdown.Filters, predicate) {
 				return nil, false, nil
 			}
 			source, ok, err := parquet.NewFilteredCountRows(ctx, parquet.RuntimeSourceConfig{
@@ -80,6 +83,28 @@ func NewParquetScanOpenAdapter(sourceBinder *parquet.SourceBinder) (ScanOpenAdap
 			})
 		},
 	}, nil
+}
+
+// parquetCountPrefix 只接收独立的两参数 LIKE。替换字符可能与非法 UTF-8 匹配，必须留给标量执行。
+func parquetCountPrefix(expr *binder.BoundExpression) (formatscan.IndexedFilter, bool) {
+	if expr == nil || expr.Kind != binder.BoundFunction || expr.FunctionKind != function.Scalar ||
+		expr.FunctionID != function.LikeID || expr.Type.ID != types.Boolean || len(expr.Children) != 2 {
+		return formatscan.IndexedFilter{}, false
+	}
+	column, pattern := expr.Children[0], expr.Children[1]
+	if column == nil || column.Kind != binder.BoundColumn || column.ColumnIndex < 0 ||
+		column.Type.ID != types.Varchar || column.Type.IsBlob() || pattern == nil ||
+		pattern.Kind != binder.BoundLiteral || !column.Type.Same(pattern.Type) || len(pattern.Literal) > 256 {
+		return formatscan.IndexedFilter{}, false
+	}
+	prefix := strings.TrimRight(pattern.Literal, "%")
+	if len(prefix) == len(pattern.Literal) || strings.ContainsAny(prefix, "%_") || strings.ContainsRune(prefix, utf8.RuneError) {
+		return formatscan.IndexedFilter{}, false
+	}
+	return formatscan.IndexedFilter{
+		ColumnIndex: column.ColumnIndex, Op: formatscan.HasPrefix,
+		Value: formatscan.Literal{Type: column.Type, String: prefix},
+	}, true
 }
 
 // Unlike pruning candidates, every leaf of the physical predicate must be

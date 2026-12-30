@@ -38,6 +38,7 @@ type columnPageState struct {
 	header     PageHeader
 	compressed *memory.Buffer
 	decoded    *memory.Buffer
+	window     *memory.Buffer // 完整未压缩页独占的窗口，消费结束后归还预取队列或释放。
 	def        *levelStream
 	rep        *levelStream
 	values     *valueStream
@@ -45,6 +46,7 @@ type columnPageState struct {
 	remaining  int
 }
 
+// release 回收页持有的缓冲，包括预取中断后未归还的窗口。
 func (p *columnPageState) release() {
 	if p == nil {
 		return
@@ -56,6 +58,10 @@ func (p *columnPageState) release() {
 	if p.decoded != nil {
 		p.decoded.Release()
 		p.decoded = nil
+	}
+	if p.window != nil {
+		p.window.Release()
+		p.window = nil
 	}
 }
 
@@ -158,9 +164,13 @@ func (c *ColumnCursor) Close() {
 	}
 }
 
+// releasePage 先归还仍由当前预取队列使用的窗口，再回收独立解码缓冲。
 func (c *ColumnCursor) releasePage() {
 	c.hasPending = false
 	if c.page != nil {
+		if p := c.copyPrefetch; p != nil && c.page.window != nil && p.active == nil {
+			p.active, c.page.window = c.page.window, nil
+		}
 		if !c.closed && c.meta != nil && c.consumed < c.meta.NumValues && c.page.decoded != nil {
 			c.releaseDecodeScratch()
 			c.decodeScratch, c.page.decoded = c.page.decoded, nil
@@ -344,8 +354,7 @@ func (c *ColumnCursor) loadPage(ctx context.Context) error {
 	return err
 }
 
-// loadPageSkipping can advance complete scalar data pages from their headers.
-// The first partially needed page retains the normal decoder and validation.
+// loadPageSkipping 可按页头跳过完整标量页，首个需要读取的页面仍执行解码和校验。
 func (c *ColumnCursor) loadPageSkipping(ctx context.Context, rows int64) (int64, error) {
 	c.releasePage()
 	skipped := int64(0)
@@ -391,9 +400,13 @@ func (c *ColumnCursor) loadPageSkipping(ctx context.Context, rows int64) (int64,
 			}
 			continue
 		}
-		body, err := c.readDecodedPageBody(ctx, bodyOffset, header)
-		if err != nil {
-			return skipped, err
+		var body *memory.Buffer
+		payload := c.plainPageView(ctx, bodyOffset, header)
+		if payload == nil {
+			body, err = c.readDataPageBody(ctx, bodyOffset, header)
+			if err != nil {
+				return skipped, err
+			}
 		}
 		c.offset = bodyOffset + bodyLen
 		c.pageOrdinal++
@@ -402,8 +415,7 @@ func (c *ColumnCursor) loadPageSkipping(ctx context.Context, rows int64) (int64,
 
 		switch header.Type {
 		case PageData:
-			state, err := c.loadDataV1(header, body)
-			body.Release()
+			state, err := c.loadDataV1(header, body, payload)
 			if err != nil {
 				return skipped, err
 			}
@@ -463,23 +475,32 @@ func (c *ColumnCursor) loadDictionary(header PageHeader, body *memory.Buffer) er
 	return nil
 }
 
-func (c *ColumnCursor) loadDataV1(header PageHeader, body *memory.Buffer) (*columnPageState, error) {
+// loadDataV1 接管独立解码缓冲或完整页所在的窗口，后者在跨批次消费时不能被预取覆写。
+func (c *ColumnCursor) loadDataV1(header PageHeader, decoded *memory.Buffer, payload []byte) (*columnPageState, error) {
 	h := header.Data
 	if h == nil || h.NumValues < 0 {
+		if decoded != nil {
+			decoded.Release()
+		}
 		return nil, errors.New("parquet: invalid data page v1")
 	}
-	decoded, err := c.decompressPage(c.meta.Codec, c.pagePayload(body, header), int(header.UncompressedPageSize))
-	if err != nil {
-		return nil, err
-	}
 	state := &columnPageState{header: header, decoded: decoded, remaining: int(h.NumValues)}
+	if decoded != nil {
+		payload = decoded.Bytes()
+	} else if c.copyPrefetch != nil {
+		state.window, c.copyPrefetch.active = c.copyPrefetch.active, nil
+	} else {
+		state.window, c.readWindow = c.readWindow, nil
+	}
+	if state.window != nil && c.offset == c.end {
+		c.releaseDecodeScratch()
+	}
 	keep := false
 	defer func() {
 		if !keep {
 			state.release()
 		}
 	}()
-	payload := decoded.Bytes()
 	rep, used, err := newLevelsV1(payload, c.leaf.MaxRep, int(h.NumValues), h.RepetitionLevelEncoding)
 	if err != nil {
 		return nil, err

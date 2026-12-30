@@ -18,6 +18,7 @@ type ProjectionPlan struct{ColumnIndexes []int;LeafPaths []string}
 func PlanProjection(tree *SchemaTree,rg RowGroup,requested []string)(ProjectionPlan,error){if tree==nil{return ProjectionPlan{},fmt.Errorf("parquet: nil schema")};want:=make(map[string]struct{},len(requested));for _,name:=range requested{name=strings.TrimSpace(name);if name!=""{want[name]=struct{}{}}};plan:=ProjectionPlan{};for i,c:=range rg.Columns{if c.MetaData==nil{continue};path:=strings.Join(c.MetaData.PathInSchema,".");selectCol:=len(want)==0;if !selectCol{for w:=range want{if path==w||strings.HasPrefix(path,w+".")||strings.HasPrefix(w,path+"."){selectCol=true;break}}};if selectCol{plan.ColumnIndexes=append(plan.ColumnIndexes,i);plan.LeafPaths=append(plan.LeafPaths,path)}};if len(want)>0{for w:=range want{found:=false;for _,leaf:=range tree.Leaves{p:=strings.Join(leaf.Path,".");if p==w||strings.HasPrefix(p,w+".")||strings.HasPrefix(w,p+"."){found=true;break}};if !found{return ProjectionPlan{},fmt.Errorf("parquet: projected column %q not found",w)}}};return plan,nil}
 type PruneResult struct{Truth scan.Truth;Evaluated int;Unsupported int}
 func EvaluateRowGroup(tree *SchemaTree,rg RowGroup,filters []scan.Filter)PruneResult{res:=PruneResult{Truth:scan.AlwaysTrue};for _,f:=range filters{t:=evaluateFilter(tree,rg,f);if t==scan.MaybeTrue{res.Unsupported++}else{res.Evaluated++};res.Truth=scan.And(res.Truth,t);if res.Truth==scan.AlwaysFalse{return res}};return res}
+// evaluateFilter 仅用可靠的统计边界排除行组，缺失或不精确的边界保留逐行判断。
 func evaluateFilter(tree *SchemaTree, rg RowGroup, f scan.Filter) scan.Truth {
 	leaf := findFilterLeaf(tree, f)
 	if leaf == nil {
@@ -74,6 +75,11 @@ func evaluateFilter(tree *SchemaTree, rg RowGroup, f scan.Filter) scan.Truth {
 	if !ok { return scan.MaybeTrue }
 	noNulls := nullsKnown && nulls == 0
 	switch f.Op {
+	case scan.HasPrefix:
+		// 字节序下同一前缀的取值连续。最小值大于前缀且不以它开头时，整组已越过匹配区间。
+		if minv.kind == coretypes.Varchar && (cmpMax < 0 || cmpMin > 0 && !strings.HasPrefix(minv.s, literal.String)) {
+			return scan.AlwaysFalse
+		}
 	case scan.Equal:
 		if cmpMin > 0 || cmpMax < 0 { return scan.AlwaysFalse }
 		if noNulls && cmpMin == 0 && cmpMax == 0 { return scan.AlwaysTrue }

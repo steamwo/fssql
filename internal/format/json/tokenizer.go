@@ -1,6 +1,7 @@
 package json
 
 import (
+	"encoding/binary"
 	"fmt"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -36,17 +37,45 @@ type Tokenizer struct {
 
 func NewTokenizer(input []byte) *Tokenizer { return &Tokenizer{input: input} }
 func (t *Tokenizer) Position() int         { return t.pos }
-func (t *Tokenizer) Next() (Token, error) {
+
+// skipSpace 仅跳过 JSON 语法允许的四种空白。
+func (t *Tokenizer) skipSpace() {
 	for t.pos < len(t.input) {
 		switch t.input[t.pos] {
 		case ' ', '\t', '\r', '\n':
 			t.pos++
 		default:
-			goto token
+			return
 		}
 	}
-	return Token{Kind: TokenEOF, Start: t.pos, End: t.pos}, nil
-token:
+}
+
+// rootSeparator 直接消费根对象的分隔符，异常字节仍交由词法器报告原始错误。
+func (t *Tokenizer) rootSeparator() (bool, error) {
+	t.skipSpace()
+	if t.pos < len(t.input) {
+		switch t.input[t.pos] {
+		case ',':
+			t.pos++
+			t.skipSpace()
+			return false, nil
+		case '}':
+			t.pos++
+			return true, nil
+		}
+	}
+	if _, err := t.Next(); err != nil {
+		return false, err
+	}
+	return false, fmt.Errorf("json: expected comma or }")
+}
+
+// Next 读取下一个词法单元，普通字符串片段按字扫描，特殊字节仍逐个校验。
+func (t *Tokenizer) Next() (Token, error) {
+	t.skipSpace()
+	if t.pos == len(t.input) {
+		return Token{Kind: TokenEOF, Start: t.pos, End: t.pos}, nil
+	}
 	start := t.pos
 	b := t.input[t.pos]
 	t.pos++
@@ -65,6 +94,7 @@ token:
 		return Token{Kind: TokenComma, Start: start, End: t.pos}, nil
 	case '"':
 		rawStart := t.pos
+		t.pos = skipStringSpan(t.input, t.pos)
 		for t.pos < len(t.input) {
 			c := t.input[t.pos]
 			if c < 0x20 {
@@ -124,6 +154,22 @@ token:
 	}
 	return Token{}, fmt.Errorf("json: unexpected byte %q at %d", b, start)
 }
+
+// skipStringSpan 每次跳过八个普通字节。减法借位可能让探测提前停止，交给逐字节路径处理。
+func skipStringSpan(input []byte, pos int) int {
+	const ones = uint64(0x0101010101010101)
+	const high = 0x8080808080808080
+	for len(input)-pos >= 8 {
+		word := binary.LittleEndian.Uint64(input[pos:])
+		quote, slash := word^('"'*ones), word^('\\'*ones)
+		if ((word-0x20*ones)&^word|(quote-ones)&^quote|(slash-ones)&^slash)&high != 0 {
+			break
+		}
+		pos += 8
+	}
+	return pos
+}
+
 func (t *Tokenizer) consumeLiteral(s string) bool {
 	if len(t.input)-t.pos < len(s) {
 		return false

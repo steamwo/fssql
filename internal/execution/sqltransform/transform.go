@@ -38,7 +38,8 @@ func (f *Filter) Transform(ctx context.Context, in *vector.DataChunk) (*vector.D
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	rows, err := f.selectRows(ctx, in)
+	var scratch [vector.DefaultVectorSize]int
+	rows, err := f.selectRows(ctx, in, scratch[:0])
 	if err != nil { return nil, err }
 
 	return materializeSelection(ctx, f.Executor, in, rows)

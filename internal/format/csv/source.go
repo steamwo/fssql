@@ -9,6 +9,7 @@ import (
 	"github.com/steamwo/fssql/internal/core/memory"
 	"github.com/steamwo/fssql/internal/core/types"
 	"github.com/steamwo/fssql/internal/core/vector"
+	"github.com/steamwo/fssql/internal/format/scan"
 	"github.com/steamwo/fssql/internal/storage/fileset"
 	"github.com/steamwo/fssql/internal/storage/vfs"
 )
@@ -33,9 +34,7 @@ type rangeJob struct {
 	readHint   int64 // readHint 记录一个 batch 实际消费的字节数，避免串行窗口重复读取未消费尾部。
 }
 
-// Source is a concurrency-safe Push Pipeline source. Next acquires range jobs
-// under a small mutex but performs VFS I/O and CSV decoding outside it, allowing
-// pipeline workers to scan independent safe ranges concurrently.
+// Source 在锁内领取任务，在锁外读取和解码。串行窗口及其预取由 serialMu 保护。
 type Source struct {
 	registry         *vfs.Registry
 	binding          SourceBinding
@@ -60,6 +59,7 @@ type Source struct {
 	window         *memory.Buffer // Protected by serialMu; retained across serial batches.
 	windowURI      string
 	windowOffset   int64
+	ahead          *scan.LineReadAhead // 仅单文件连续扫描可复用下一窗口。
 }
 
 func NewSource(ctx context.Context, registry *vfs.Registry, binding SourceBinding, opts ScanOptions, scope *memory.Scope, bm *memory.BufferManager) (*Source, error) {
@@ -112,6 +112,7 @@ func NewSource(ctx context.Context, registry *vfs.Registry, binding SourceBindin
 	return s, nil
 }
 
+// planFile 区分串行窗口预取和需要预先确定记录边界的并行分段。
 func (s *Source) planFile(ctx context.Context, file fileset.FileSnapshot, parallel bool, target int64) ([]rangeJob, error) {
 	if file.Size <= 0 {
 		return nil, nil
@@ -124,6 +125,9 @@ func (s *Source) planFile(ctx context.Context, file fileset.FileSnapshot, parall
 		return nil, fmt.Errorf("csv: scan requires RandomRead for %s", file.URI.String())
 	}
 	serial := !(parallel && caps.Has(vfs.ParallelRandomRead))
+	if serial && target >= 2<<20 && s.limit == 0 && s.binding.MatchedFiles() == 1 && file.URI.Scheme == "s3" && file.Identity.Stable() && caps.Has(vfs.ParallelRandomRead) {
+		s.ahead = &scan.LineReadAhead{}
+	}
 	if serial || file.Size <= target {
 		return []rangeJob{{file: file, length: file.Size, skipHeader: s.binding.inference.Header, serial: serial}}, nil
 	}
@@ -221,12 +225,18 @@ func (s *Source) planSafeOffsets(ctx context.Context, file fileset.FileSnapshot,
 	return offsets, nil
 }
 
+// read 为普通读取单独申请缓冲区。
 func (s *Source) read(ctx context.Context, file fileset.FileSnapshot, offset, length int64) (vfs.RangeResult, error) {
+	return s.readInto(ctx, file, offset, length, nil)
+}
+
+// readInto 将不再被解码器引用的窗口交给支持复用的驱动。
+func (s *Source) readInto(ctx context.Context, file fileset.FileSnapshot, offset, length int64, reuse *memory.Buffer) (vfs.RangeResult, error) {
 	driver, err := s.registry.DriverFor(file.URI)
 	if err != nil {
 		return vfs.RangeResult{}, err
 	}
-	return vfs.ReadInputRange(ctx, driver.ReadRange, vfs.RangeRequest{URI: file.URI, Offset: offset, Length: length, Expected: &file.Identity, Tag: memory.TagReadAhead}, s.scope, s.bm)
+	return vfs.ReadInputRange(ctx, driver.ReadRange, vfs.RangeRequest{URI: file.URI, Offset: offset, Length: length, Expected: &file.Identity, Tag: memory.TagReadAhead, Reuse: reuse}, s.scope, s.bm)
 }
 
 func (s *Source) takeJob() (rangeJob, bool, error) {
@@ -333,17 +343,12 @@ func (s *Source) Next(ctx context.Context) (*vector.DataChunk, bool, error) {
 	}
 }
 
-// runJob keeps serial scans bounded even when the logical job represents an
-// entire file. DecodeChunk leaves a trailing partial record unconsumed, so the
-// next job starts at the last complete record boundary and re-reads at most one
-// bounded window instead of reserving the whole file.
+// runJob 串行扫描复用有界窗口，尾部不完整的记录从行首重新读取。
 func (s *Source) runJob(ctx context.Context, job rangeJob) (*vector.DataChunk, *rangeJob, error) {
 	readLength := job.length
+	windowSize := s.ahead.WindowSize(job.offset, s.serialRangeBytes, s.scope)
 	if job.serial {
-		hint := s.serialRangeBytes
-		if readLength > hint {
-			readLength = hint
-		}
+		readLength = min(readLength, windowSize)
 	}
 	for {
 		if err := ctx.Err(); err != nil {
@@ -409,8 +414,8 @@ func (s *Source) runJob(ctx context.Context, job rangeJob) (*vector.DataChunk, *
 			if chunk != nil {
 				chunk.Release()
 			}
-			if readLength < s.serialRangeBytes {
-				readLength = min(s.serialRangeBytes, job.length)
+			if readLength < windowSize {
+				readLength = min(windowSize, job.length)
 			} else {
 				readLength = growSerialWindow(readLength, job.length)
 			}
@@ -487,8 +492,7 @@ func (s *Source) validateParallelHeader(ctx context.Context, file fileset.FileSn
 	}
 }
 
-// readWindow reuses the unconsumed bytes of a managed sequential window.
-// Partial records are re-read from their start; growth still reserves first.
+// readWindow 优先消费当前窗口，未完成记录从其起点重读，预取未命中时仍按实际范围读取。
 func (s *Source) readWindow(ctx context.Context, job rangeJob, length int64) (vfs.RangeResult, error) {
 	if !job.serial {
 		return s.read(ctx, job.file, job.offset, length)
@@ -497,7 +501,15 @@ func (s *Source) readWindow(ctx context.Context, job rangeJob, length int64) (vf
 		return vfs.RangeResult{Buffer: s.window}, nil
 	}
 	s.releaseWindow()
-	result, err := s.read(ctx, job.file, job.offset, length)
+	var result vfs.RangeResult
+	var err error
+	if s.ahead != nil {
+		result, err = s.ahead.Read(ctx, job.offset, job.length, length, s.lex.Quote, s.scope, func(ctx context.Context, off, n int64, reuse *memory.Buffer) (vfs.RangeResult, error) {
+			return s.readInto(ctx, job.file, off, n, reuse)
+		})
+	} else {
+		result, err = s.read(ctx, job.file, job.offset, length)
+	}
 	if err != nil {
 		return result, err
 	}
@@ -505,9 +517,10 @@ func (s *Source) readWindow(ctx context.Context, job rangeJob, length int64) (vf
 	return result, nil
 }
 
+// releaseWindow 窗口切换后只让同一串行任务的预取复用旧缓冲区。
 func (s *Source) releaseWindow() {
 	if s.window != nil {
-		s.window.Release()
+		s.ahead.Recycle(s.window)
 		s.window = nil
 	}
 }
@@ -531,8 +544,10 @@ func (s *Source) Close() error {
 	return nil
 }
 
+// releaseInputWindow 在扫描结束或失败时一并回收当前窗口和预取结果。
 func (s *Source) releaseInputWindow() {
 	s.serialMu.Lock()
+	s.ahead.Close()
 	s.releaseWindow()
 	s.serialMu.Unlock()
 }

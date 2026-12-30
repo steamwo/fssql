@@ -265,6 +265,7 @@ func (s *RowGroupScanner) Projection() ProjectionPlan { return s.plan }
 func (s *RowGroupScanner) PruneResult() PruneResult   { return s.prune }
 func (s *RowGroupScanner) Position() int64            { return s.position }
 
+// Next 在首次读取时启动尚未预取的列，调用上下文变化时回收旧队列。
 func (s *RowGroupScanner) Next(ctx context.Context) (*vector.DataChunk, error) {
 	if s == nil || s.closed {
 		return nil, errors.New("parquet: row group scanner is closed")
@@ -274,7 +275,7 @@ func (s *RowGroupScanner) Next(ctx context.Context) (*vector.DataChunk, error) {
 	}
 	for _, c := range s.prefetch {
 		if s.position == 0 && c.copyPrefetch == nil {
-			c.startPrefetch(ctx, len(s.prefetch) > 1)
+			c.startPrefetch(ctx, len(s.prefetch) > 1, nil)
 		} else if c.copyPrefetch != nil && c.copyPrefetch.parentDone != ctx.Done() {
 			// Never wait on a previous caller's cancellation scope.
 			c.reclaimScanWindow()

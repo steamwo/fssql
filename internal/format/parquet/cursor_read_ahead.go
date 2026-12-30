@@ -12,9 +12,10 @@ import (
 
 const maxColumnReadWindow = int64(256 << 10)
 
-// Only the first predicate column is necessarily consumed in full. Other
-// columns may skip rows, so keep their existing selective read policy.
+// configureScanReadAhead 仅为确定连续读取的列开启预取，保留其他列的按需跳页策略。
 func (s *RowGroupScanner) configureScanReadAhead(parallel bool) {
+	var small [2]*ColumnCursor
+	n := 0
 	for i, reader := range s.readers {
 		r, ok := reader.(*scalarColumnReader)
 		if !ok {
@@ -28,7 +29,9 @@ func (s *RowGroupScanner) configureScanReadAhead(parallel bool) {
 			if i != s.filters[0].column {
 				continue
 			}
-			if !c.mustReadEveryPage(s.filters) {
+			// 无索引的前缀计数在行组裁剪后顺序读页，带页索引时仍按页判定。
+			prefixScan := c.index == nil && len(s.filters) == 1 && s.filters[0].source.Op == scan.HasPrefix
+			if !prefixScan && !c.mustReadEveryPage(s.filters) {
 				c.filterReadAhead = c.index == nil && c.leaf.Logical.ID == types.Varchar && !c.leaf.Logical.IsBlob()
 				continue
 			}
@@ -39,11 +42,18 @@ func (s *RowGroupScanner) configureScanReadAhead(parallel bool) {
 				c.stringCache = vector.NewStringVectorCache(c.scope, c.bm, c.leaf.Logical)
 			}
 		}
-		// Overlap at most two large column streams per scanner. Smaller
-		// columns keep their synchronous, budget-sensitive windows.
-		if parallel && c.end-c.offset > copyReadWindow && len(s.prefetch) < 2 {
-			s.prefetch = append(s.prefetch, c)
+		if parallel && len(s.prefetch) < 2 {
+			if c.end-c.offset > copyReadWindow {
+				s.prefetch = append(s.prefetch, c)
+			} else if n < len(small) && c.end-c.offset >= maxColumnReadWindow/4 {
+				small[n] = c
+				n++
+			}
 		}
+	}
+	// 优先重叠大列的连续请求。只有小列时并行读取两列，单列不引入异步开销。
+	if len(s.prefetch) == 0 && n == len(small) {
+		s.prefetch = append(s.prefetch, small[:]...)
 	}
 }
 
@@ -65,12 +75,16 @@ func (c *ColumnCursor) mustReadEveryPage(filters []scanBatchFilter) bool {
 	return true
 }
 
+// reclaimScanWindow 放弃预取时一并释放借页期间空闲的解码缓冲，当前页继续持有自身窗口。
 func (c *ColumnCursor) reclaimScanWindow() bool {
 	reclaimed := c.readWindow != nil
 	c.releaseReadWindow()
 	if c.scanReadAhead && c.copyPrefetch != nil {
 		c.copyPrefetch.close()
 		c.copyPrefetch = nil
+		if c.page != nil && c.page.window != nil {
+			c.releaseDecodeScratch()
+		}
 		reclaimed = true
 	}
 	return reclaimed
@@ -83,10 +97,12 @@ func (c *ColumnCursor) denseFilterRead() bool {
 	return c.filterReadAhead && c.pageOrdinal >= 2 && c.metrics.PagesSkipped == 0
 }
 
+// windowSize 让确定连续扫描且能放入单窗口的列块从首读就使用完整预算，避免为页尾单独请求。
 func (c *ColumnCursor) windowSize() int64 {
 	size := maxColumnReadWindow
 	free := c.scope.Available()
-	if (c.scanReadAhead || c.denseFilterRead()) && c.consumed > 0 {
+	wholeChunk := c.scanReadAhead && c.end-c.offset <= copyReadWindow
+	if wholeChunk || (c.scanReadAhead || c.denseFilterRead()) && c.consumed > 0 {
 		size = copyReadWindow
 		if free >= 0 {
 			size = min(size, max(maxColumnReadWindow, free/32))

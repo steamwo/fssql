@@ -73,9 +73,7 @@ func (p *Project) TransformOwned(ctx context.Context, in *vector.DataChunk) (*ve
 	return out, nil
 }
 
-// TransformOwned retains a selected input behind owned dictionaries, avoiding
-// payload copies. Preparation is transactional: dictionaries borrow until every
-// allocation succeeds, then input columns are detached in one commit.
+// TransformOwned 在本次调用内暂存行号，字典持有独立选择向量，全部准备成功后再移交输入列。
 func (f *Filter) TransformOwned(ctx context.Context, in *vector.DataChunk) (*vector.DataChunk, error) {
 	if f == nil || f.Executor == nil || f.Predicate == nil || in == nil {
 		return nil, fmt.Errorf("sql filter requires initialized transform and input chunk")
@@ -85,7 +83,8 @@ func (f *Filter) TransformOwned(ctx context.Context, in *vector.DataChunk) (*vec
 			return nil, fmt.Errorf("sql filter input column %d is nil", i)
 		}
 	}
-	rows, err := f.selectRows(ctx, in)
+	var scratch [vector.DefaultVectorSize]int
+	rows, err := f.selectRows(ctx, in, scratch[:0])
 	if err != nil {
 		return nil, err
 	}
@@ -121,11 +120,11 @@ func (f *Filter) TransformOwned(ctx context.Context, in *vector.DataChunk) (*vec
 	return &vector.DataChunk{Columns: columns, Cardinality: len(rows)}, nil
 }
 
-func (f *Filter) selectRows(ctx context.Context, in *vector.DataChunk) ([]int, error) {
+// selectRows 将命中行追加到调用方提供的临时切片，避免每批在堆上分配整列行号。
+func (f *Filter) selectRows(ctx context.Context, in *vector.DataChunk, rows []int) ([]int, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	rows := make([]int, 0, in.Cardinality)
 	if selected, handled, err := f.Executor.SelectSQL(f.Predicate, in, rows); handled {
 		return selected, err
 	}

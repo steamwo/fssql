@@ -491,7 +491,13 @@ func (b *Builder) lowerAggregate(ctx context.Context, plan *planner.PhysicalPlan
 	return b.lowerBlockingStage(ctx, plan.Children[0], operator, "aggregate")
 }
 
+// lowerCountRows 仅在扫描器能精确执行整个谓词时省略过滤算子，保留已注册的标量覆盖。
 func (b *Builder) lowerCountRows(ctx context.Context, plan *planner.PhysicalPlan, scan planner.ScanSpec, predicate *binder.BoundExpression) (loweredStage, bool, error) {
+	if predicate.Kind == binder.BoundFunction && b.Executor != nil {
+		if _, overridden := b.Executor.Scalars[predicate.FunctionID]; overridden {
+			return loweredStage{}, false, nil
+		}
+	}
 	sources, ok := b.Sources.(CountRowsSourceFactory)
 	if !ok || b.Aggregates == nil {
 		return loweredStage{}, false, nil

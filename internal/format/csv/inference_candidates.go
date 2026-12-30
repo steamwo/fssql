@@ -75,12 +75,14 @@ func inferenceCandidates(opts InferenceOptions) []inferenceCandidate {
 	}
 	return out
 }
+
+// candidateAccepts 对无需转换的字符串直接放行，其余候选类型沿用各自的解析规则。
 func candidateAccepts(raw []byte, c inferenceCandidate) bool {
-	s := strings.TrimSpace(string(raw))
 	t := c.typ
 	if t.ID == types.Varchar {
 		return true
 	}
+	s := strings.TrimSpace(string(raw))
 	if t.ID == types.DateType || t.ID == types.TimestampType {
 		if c.format != "" {
 			if t.ID == types.TimestampType && t.Timestamp.AdjustedToUTC && !strings.Contains(c.format, "%z") && !strings.Contains(c.format, "%Z") && !strings.HasSuffix(c.format, "Z") {

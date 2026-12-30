@@ -39,12 +39,6 @@ type runtimePreparedFile struct {
 	newScanner func(RowGroup) (runtimeRowGroupScanner, error)
 }
 
-// runtimeScanTask owns exactly one row-group scanner while it is either ready
-// or claimed by one Next call. A scanner is never used by two workers at once.
-type runtimeScanTask struct {
-	scanner runtimeRowGroupScanner
-}
-
 // RuntimeSource coordinates a frozen ScanSet while allowing independent
 // row-group scanners to perform I/O/decode concurrently. The mutex protects
 // only cursor/task ownership; scanner.Next always runs outside it.
@@ -56,13 +50,16 @@ type RuntimeSource struct {
 	fileIndex      int                    // fileIndex is the next file whose row groups may be claimed.
 	rowGroup       int                    // rowGroup is the next unclaimed row group in prepared.
 	prepared       *runtimePreparedFile   // prepared is metadata for fileIndex.
-	ready          []*runtimeScanTask     // ready contains scanners between batches; ownership is exclusively under mu.
 	inflight       int                    // inflight counts scanners currently executing Next outside mu.
 	active         sync.WaitGroup         // active lets Close wait until all claimed scanners leave Next.
-	notify         chan struct{}          // notify wakes claimers when inflight tasks requeue/finish or terminal state changes.
+	notify         chan struct{}          // 有等待者时才创建，当前等待者共用一次唤醒。
 	terminalErr    error                  // terminalErr is sticky after the first unrecoverable reader/schema error.
 	closed         bool                   // closed prevents new task claims.
 	limitMu        sync.Mutex             // accepted scan LIMIT remains serial so early-stop order cannot race across row groups.
+
+	ready       []runtimeRowGroupScanner  // 锁内移交扫描器，同一时刻只允许一个工作线程使用。
+	scanSpare   scanWindows               // 由 mu 保护，只转交上一行组已读完的一组窗口，仍计入查询预算。
+	scanStrings *vector.StringVectorCache // 随同窗口交给下一行组，仅复用已归还的字符串向量。
 
 	outputTypes       []types.LogicalType // outputTypes preserves the Binder relation's full column layout.
 	projectionIndexes []int               // projectionIndexes maps narrow scanner output back to relation indexes; nil means full width.
@@ -301,7 +298,7 @@ func newRuntimeSource(files []fileset.FileSnapshot, prepare runtimePrepareFileFu
 	}
 	copyFiles := make([]fileset.FileSnapshot, len(files))
 	copy(copyFiles, files)
-	return &RuntimeSource{files: copyFiles, prepareFile: prepare, notify: make(chan struct{})}, nil
+	return &RuntimeSource{files: copyFiles, prepareFile: prepare}, nil
 }
 
 // Next claims one row-group scanner under the ownership mutex, performs its
@@ -337,7 +334,8 @@ func (s *RuntimeSource) Next(ctx context.Context) (*vector.DataChunk, bool, erro
 	}
 }
 
-func (s *RuntimeSource) claimTask(ctx context.Context) (*runtimeScanTask, bool, error) {
+// claimTask 在锁内分配扫描任务，交给新行组的窗口在解锁后才启动读取。
+func (s *RuntimeSource) claimTask(ctx context.Context) (runtimeRowGroupScanner, bool, error) {
 	for {
 		s.mu.Lock()
 		if s.closed {
@@ -356,6 +354,7 @@ func (s *RuntimeSource) claimTask(ctx context.Context) (*runtimeScanTask, bool, 
 		}
 		if n := len(s.ready); n != 0 {
 			task := s.ready[n-1]
+			s.ready[n-1] = nil
 			s.ready = s.ready[:n-1]
 			s.inflight++
 			s.active.Add(1)
@@ -405,16 +404,32 @@ func (s *RuntimeSource) claimTask(ctx context.Context) (*runtimeScanTask, bool, 
 				s.mu.Unlock()
 				return nil, false, err
 			}
-			task := &runtimeScanTask{scanner: scanner}
+			spare, cache := s.scanSpare, s.scanStrings
+			s.scanSpare, s.scanStrings = nil, nil
 			s.inflight++
 			s.active.Add(1)
 			s.mu.Unlock()
-			return task, true, nil
+			if spare != nil {
+				if rg, ok := scanner.(*RowGroupScanner); ok && len(rg.prefetch) == 1 && rg.rowGroup.NumRows > 0 {
+					c := rg.prefetch[0]
+					c.stringCache.TakeStorage(cache)
+					c.startPrefetch(ctx, false, spare)
+				} else {
+					spare.release()
+					if cache != nil {
+						cache.Close()
+					}
+				}
+			}
+			return scanner, true, nil
 		}
 
 		if s.inflight == 0 {
 			s.mu.Unlock()
 			return nil, false, nil
+		}
+		if s.notify == nil {
+			s.notify = make(chan struct{})
 		}
 		wait := s.notify
 		s.mu.Unlock()
@@ -427,9 +442,10 @@ func (s *RuntimeSource) claimTask(ctx context.Context) (*runtimeScanTask, bool, 
 	}
 }
 
-func (s *RuntimeSource) runClaimedTask(ctx context.Context, task *runtimeScanTask) (*vector.DataChunk, bool, error) {
+// runClaimedTask 独占执行一个行组批次，仅在正常读完且有待领行组时转交末段缓冲。
+func (s *RuntimeSource) runClaimedTask(ctx context.Context, task runtimeRowGroupScanner) (*vector.DataChunk, bool, error) {
 	defer s.active.Done()
-	if task == nil || task.scanner == nil {
+	if task == nil {
 		s.mu.Lock()
 		if s.inflight > 0 {
 			s.inflight--
@@ -440,7 +456,7 @@ func (s *RuntimeSource) runClaimedTask(ctx context.Context, task *runtimeScanTas
 		return nil, false, err
 	}
 
-	chunk, scanErr := task.scanner.Next(ctx)
+	chunk, scanErr := task.Next(ctx)
 	if scanErr == nil && chunk == nil {
 		scanErr = fmt.Errorf("parquet: row-group scanner returned nil chunk without EOF")
 	}
@@ -462,14 +478,14 @@ func (s *RuntimeSource) runClaimedTask(ctx context.Context, task *runtimeScanTas
 		if chunk != nil {
 			chunk.Release()
 		}
-		task.scanner.Close()
+		task.Close()
 		return nil, false, fmt.Errorf("parquet: runtime source is closed")
 	}
 	if s.terminalErr != nil {
 		if chunk != nil {
 			chunk.Release()
 		}
-		task.scanner.Close()
+		task.Close()
 		return nil, false, s.terminalErr
 	}
 	switch {
@@ -478,13 +494,27 @@ func (s *RuntimeSource) runClaimedTask(ctx context.Context, task *runtimeScanTas
 		s.emitted += uint64(chunk.Cardinality)
 		return chunk, true, nil
 	case scanErr == io.EOF:
-		task.scanner.Close()
+		if s.scanSpare == nil && s.prepared != nil && s.rowGroup < len(s.prepared.rowGroups) {
+			if rg, ok := task.(*RowGroupScanner); ok && len(rg.prefetch) == 1 {
+				c := rg.prefetch[0]
+				// 并行聚合时其他行组常在批次间短暂停留。预算充足时仍只为下一行组保留一套缓冲。
+				free := c.scope.Available()
+				room := free < 0 || free >= 32<<20
+				if room || len(s.ready) == 0 {
+					s.scanSpare = c.copyPrefetch.takeScanWindows()
+				}
+				if room && len(s.scanSpare) > 0 {
+					s.scanStrings, c.stringCache = c.stringCache, nil
+				}
+			}
+		}
+		task.Close()
 		return nil, false, nil
 	default:
 		if chunk != nil {
 			chunk.Release()
 		}
-		task.scanner.Close()
+		task.Close()
 		return nil, false, s.failAndCloseReadyLocked(scanErr)
 	}
 }
@@ -575,20 +605,28 @@ func (s *RuntimeSource) failAndCloseReadyLocked(err error) error {
 	return err
 }
 
+// closeReadyLocked 统一回收未领取的窗口和空闲扫描任务。
 func (s *RuntimeSource) closeReadyLocked() {
+	if s.scanSpare != nil {
+		s.scanSpare.release()
+		s.scanSpare = nil
+	}
+	if s.scanStrings != nil {
+		s.scanStrings.Close()
+		s.scanStrings = nil
+	}
 	for _, task := range s.ready {
-		if task != nil && task.scanner != nil {
-			task.scanner.Close()
+		if task != nil {
+			task.Close()
 		}
 	}
 	s.ready = nil
 }
 
+// signalLocked 唤醒已登记的等待者，下一批等待者在锁内自行创建新通道。
 func (s *RuntimeSource) signalLocked() {
-	if s.notify == nil {
-		s.notify = make(chan struct{})
-		return
+	if s.notify != nil {
+		close(s.notify)
+		s.notify = nil
 	}
-	close(s.notify)
-	s.notify = make(chan struct{})
 }

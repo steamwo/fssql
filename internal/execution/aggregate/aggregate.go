@@ -446,6 +446,8 @@ func (a *HashAggregate) findOrInsert(projected *vector.DataChunk, row int, hash 
 	}
 	return 0, errors.New("aggregate hash table full")
 }
+
+// Consume 先尝试批内去重和已缓存的组号，未命中时按完整分组键解析整批。
 func (a *HashAggregate) Consume(ctx context.Context, chunk *vector.DataChunk) error {
 	if a.finalized {
 		return errors.New("aggregate already finalized")
@@ -475,6 +477,12 @@ func (a *HashAggregate) Consume(ctx context.Context, chunk *vector.DataChunk) er
 		}
 	}
 	var groupIDs [vector.DefaultVectorSize]int
+	if hit, err := a.cachedFlatGroups(ctx, projected.Columns[0], groupIDs[:chunk.Cardinality]); hit || err != nil {
+		if err != nil {
+			return err
+		}
+		return a.updateGroupsBatch(ctx, chunk, groupIDs[:chunk.Cardinality])
+	}
 	if handled, err := a.findDictionaryGroups(ctx, projected, groupIDs[:chunk.Cardinality]); handled || err != nil {
 		if err != nil {
 			return err

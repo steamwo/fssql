@@ -155,6 +155,17 @@ type Buffer struct {
 
 func (b *Buffer) Bytes() []byte { b.mu.Lock(); defer b.mu.Unlock(); return b.data }
 func (b *Buffer) Len() int      { b.mu.Lock(); defer b.mu.Unlock(); return len(b.data) }
+
+// CanReuse 仅允许同一作用域、标签和长度的独占缓冲区原地覆盖，保留原有预算。
+func (b *Buffer) CanReuse(scope *Scope, tag Tag, n int) bool {
+	if b == nil {
+		return false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return !b.released && len(b.data) == n && b.reservation.scope == scope && b.reservation.tag == tag
+}
+
 func (b *Buffer) Resize(n int, allocator Allocator) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()

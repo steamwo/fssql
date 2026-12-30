@@ -198,6 +198,7 @@ func (d *Driver) List(ctx context.Context, base vfs.URI, opts vfs.ListOptions) (
 	return page, nil
 }
 
+// ReadRange 仅在对象身份校验通过后写入缓冲区，完整读满才交给调用方。
 func (d *Driver) ReadRange(ctx context.Context, r vfs.RangeRequest, scope *memory.Scope, bm *memory.BufferManager) (vfs.RangeResult, error) {
 	if err := r.Validate(); err != nil {
 		return vfs.RangeResult{}, err
@@ -215,13 +216,17 @@ func (d *Driver) ReadRange(ctx context.Context, r vfs.RangeRequest, scope *memor
 	if tag == "" {
 		tag = memory.TagNetworkBuffer
 	}
-	buf, err := bm.Allocate(scope, tag, int(r.Length))
-	if err != nil {
-		return vfs.RangeResult{}, err
+	buf := r.Reuse
+	if !buf.CanReuse(scope, tag, int(r.Length)) {
+		var err error
+		buf, err = bm.Allocate(scope, tag, int(r.Length))
+		if err != nil {
+			return vfs.RangeResult{}, err
+		}
 	}
 	keep := false
 	defer func() {
-		if !keep {
+		if !keep && buf != r.Reuse {
 			buf.Release()
 		}
 	}()

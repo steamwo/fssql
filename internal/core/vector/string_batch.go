@@ -38,6 +38,11 @@ func (w *StringBatchWriter) Append(row int, src []byte) error {
 	return w.AppendParts(row, src, nil)
 }
 
+// Available 返回当前字符串堆无需扩容即可追加的外部字节数。
+func (w *StringBatchWriter) Available() int {
+	return len(w.heapData) - w.used
+}
+
 // Reserve 为后续追加的外部字符串精确预留堆字节，不收缩已有容量。
 func (w *StringBatchWriter) Reserve(size int) error {
 	if w == nil || w.heap == nil {

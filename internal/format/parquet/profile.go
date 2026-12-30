@@ -54,9 +54,12 @@ func BuildScanProfile(input ScanProfileInput) (profilepkg.ScanProfile, error) {
 	return p, nil
 }
 
+// formatProfileFilter 输出扫描实际执行的条件，前缀字面量不含 LIKE 通配符。
 func formatProfileFilter(filter scan.Filter) string {
 	op := "?"
 	switch filter.Op {
+	case scan.HasPrefix:
+		op = "HAS PREFIX"
 	case scan.Equal:
 		op = "="
 	case scan.NotEqual:

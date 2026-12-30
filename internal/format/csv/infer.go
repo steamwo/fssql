@@ -48,9 +48,7 @@ const (
 	kindVarchar
 )
 
-// InferSchema uses the same quote-aware Machine as execution decoding and keeps
-// field scratch space in managed memory. The returned schema metadata is small
-// control-plane state and may live on the Go heap.
+// InferSchema 使用与执行阶段相同的引号规则和受管缓冲，按完整记录更新列类型及候选格式。
 func InferSchema(input []byte, opts InferenceOptions, scope *memory.Scope, bm *memory.BufferManager) (InferredSchema, error) {
 	if scope == nil || bm == nil {
 		return InferredSchema{}, fmt.Errorf("csv: managed memory scope and buffer manager are required")
@@ -121,7 +119,7 @@ func InferSchema(input []byte, opts InferenceOptions, scope *memory.Scope, bm *m
 			names = append(names, string(raw))
 		} else {
 			column := &columns[col]
-			column.pendingKind = observeKind(raw, csvFieldNullLiteral(opts.NullLiteral, quotedField))
+			column.pendingKind = observeKind(raw, csvFieldNullLiteral(opts.NullLiteral, quotedField), column.kind)
 			if column.pendingKind != kindUnknown {
 				if column.rejectedAt == nil {
 					column.rejectedAt = make([]int, len(candidates))
@@ -245,9 +243,13 @@ func csvFieldNullLiteral(encoded []byte, quoted bool) []byte {
 	return effectiveCSVNullLiteral(encoded)
 }
 
-func observeKind(raw, nullLiteral []byte) inferredKind {
+// observeKind 合并为 VARCHAR 后不会再收窄，仍区分 NULL，供调用方独立验证候选格式。
+func observeKind(raw, nullLiteral []byte, current inferredKind) inferredKind {
 	if nullLiteral != nil && bytes.Equal(raw, nullLiteral) {
 		return kindUnknown
+	}
+	if current == kindVarchar {
+		return kindVarchar
 	}
 	if _, ok := parseBool(raw); ok {
 		return kindBoolean

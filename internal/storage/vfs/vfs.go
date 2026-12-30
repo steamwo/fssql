@@ -210,12 +210,14 @@ type ListWalker interface {
 	WalkList(ctx context.Context, uri URI, prefix string, visit func(ListEntry) error) error
 }
 
+// RangeRequest 描述单个范围读取，驱动可选择覆盖调用方提供的独占缓冲区。
 type RangeRequest struct {
 	URI      URI
 	Offset   int64
 	Length   int64
 	Expected *ObjectIdentity
 	Tag      memory.Tag
+	Reuse    *memory.Buffer // 可选，驱动只借用到返回；未作为结果返回时仍由调用方释放。
 }
 
 func (r RangeRequest) Validate() error {

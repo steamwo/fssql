@@ -2,9 +2,32 @@ package csv
 
 import "bytes"
 
-// A quote-free window needs only record boundaries for sizing. decodeRows
-// still validates every field and the schema. Quoted windows retain the shared
-// lexical state machine, including embedded newlines and escaped quotes.
+// plainLFBatch 按块统计换行，只在最后一块定位批次边界，避免每批重复扫描整个剩余窗口。
+func plainLFBatch(input []byte, quote byte, final bool, maxRows int) (rows, consumed int, ok bool) {
+	const blockSize = 32 << 10
+	for start := 0; start < len(input); start += blockSize {
+		block := input[start:min(start+blockSize, len(input))]
+		if bytes.IndexByte(block, quote) >= 0 || bytes.IndexByte(block, '\r') >= 0 {
+			return 0, 0, false
+		}
+		n := bytes.Count(block, []byte{'\n'})
+		if rows+n >= maxRows {
+			consumed = start
+			for rows < maxRows {
+				consumed += bytes.IndexByte(input[consumed:], '\n') + 1
+				rows++
+			}
+			return rows, consumed, true
+		}
+		rows += n
+	}
+	if final && len(input) > 0 && input[len(input)-1] != '\n' {
+		return rows + 1, len(input), true
+	}
+	return rows, bytes.LastIndexByte(input, '\n') + 1, true
+}
+
+// countUnquotedRows 混合换行逐个识别 CR、LF 和 CRLF。
 func countUnquotedRows(input []byte, final bool, maxRows int) (rows, consumed int, err error) {
 	pos := 0
 	for pos < len(input) {

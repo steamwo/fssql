@@ -2,7 +2,6 @@ package parquet
 
 import (
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
 
@@ -79,8 +78,7 @@ func (s *valueStream) writeFixedBatchSelected(dst *vector.Vector, positions []in
 	return true, nil
 }
 
-// writeStringBatch decodes PLAIN BYTE_ARRAY length-prefixed values in one pass
-// through a StringBatchWriter, which acquires the heap once per batch.
+// writeStringBatch 直接写入已预留的字符串堆，长字符串批次首次容量不足时才统计剩余字节。
 func (s *valueStream) writeStringBatch(dst *vector.Vector, dstStart int, rows []int, n int) (bool, error) {
 	if s.physical != TypeByteArray || dst.Type.ID != types.Varchar {
 		return false, nil
@@ -96,29 +94,29 @@ func (s *valueStream) writeStringBatch(dst *vector.Vector, dstStart int, rows []
 		return true, err
 	}
 	off := s.off
-	// A long first value is a hint, not a size estimate. For long columns,
-	// reserve the exact external bytes once instead of repeatedly growing
-	// and copying the heap. Inline-only batches keep the single-pass path.
-	if dstStart == 0 && (rows == nil || rows[0] == 0) && n >= 32 && off >= 0 && off <= len(s.data)-4 && binary.LittleEndian.Uint32(s.data[off:]) > uint32(len(vector.StringRef{}.Inline)) {
-		pos, heapBytes := off, 0
-		for i := 0; i < n; i++ {
-			value, next, err := plainByteArrayAt(s.data, pos)
-			if err != nil {
-				return true, err
-			}
-			if len(value) > len(vector.StringRef{}.Inline) {
-				heapBytes += len(value)
-			}
-			pos = next
-		}
-		if err := writer.Reserve(heapBytes); err != nil {
-			return true, err
-		}
-	}
+	reserve := n >= 32
 	for i := 0; i < n; i++ {
 		value, next, err := plainByteArrayAt(s.data, off)
 		if err != nil {
 			return true, err
+		}
+		if reserve && len(value) > len(vector.StringRef{}.Inline) && len(value) > writer.Available() {
+			// Reserve 已包含写入的前缀，只累计当前值和未处理的非内联值。
+			pos, needed := next, len(value)
+			for j := i + 1; j < n; j++ {
+				v, end, err := plainByteArrayAt(s.data, pos)
+				if err != nil {
+					return true, err
+				}
+				if len(v) > len(vector.StringRef{}.Inline) {
+					needed += len(v)
+				}
+				pos = end
+			}
+			if err := writer.Reserve(needed); err != nil {
+				return true, err
+			}
+			reserve = false
 		}
 		row := dstStart + i
 		if rows != nil {
